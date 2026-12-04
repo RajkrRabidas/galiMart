@@ -51,7 +51,7 @@ const updateOrderStatus = (id, status) => {
         orders,
         placeOrder,
         cancelOrder,
-updateOrderStatus,
+        updateOrderStatus,
       }}
     >
       {children}

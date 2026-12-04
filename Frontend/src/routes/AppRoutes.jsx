@@ -49,6 +49,7 @@ const AppRoutes = () => {
       <Route path="/" element={<PublicRoute><Register /></PublicRoute>} />
       <Route path="/verify-otp" element={<PublicRoute><VerifyOtp /></PublicRoute>} />
       <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+      <Route path="/privacy" element={<PublicRoute><PrivacyPolicy /></PublicRoute>} />
 
       <Route path="/home" element={<ProtectedRoute allowedRoles={["user"]}><Home /></ProtectedRoute>} />
       <Route path="/category/:type" element={<ProtectedRoute allowedRoles={["user"]}><CategoryShops /></ProtectedRoute>} />
@@ -61,7 +62,7 @@ const AppRoutes = () => {
       <Route path="/profile" element={<ProtectedRoute allowedRoles={["user"]}><Profile /></ProtectedRoute>} />
       <Route path="/addresses" element={<ProtectedRoute allowedRoles={["user"]}><Addresses /></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute allowedRoles={["user"]}><Settings /></ProtectedRoute>} />
-      <Route path="/privacy" element={<ProtectedRoute allowedRoles={["user"]}><PrivacyPolicy /></ProtectedRoute>} />
+      
       <Route path="/help" element={<ProtectedRoute allowedRoles={["user"]}><Help /></ProtectedRoute>} />
       <Route path="/notifications" element={<ProtectedRoute allowedRoles={["user"]}><Notifications /></ProtectedRoute>} />
       <Route path="/logout" element={<ProtectedRoute allowedRoles={["user"]}><Logout /></ProtectedRoute>} />
