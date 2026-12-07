@@ -31,3 +31,19 @@ provider account; retrying the login or changing app code cannot restore SMS
 credits. The failed OTP is discarded, and the normal OTP cooldown remains in
 effect. Do not log or share full Axios errors because they may include the SMS
 API key, phone number, and OTP.
+
+## Payout details encryption
+
+The backend requires `PAYMENT_DETAILS_ENCRYPTION_KEY` to encrypt shop and rider
+payout details. Generate a 32-byte key (64 hexadecimal characters) with:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+In Railway, open the backend service's **Variables** settings, add
+`PAYMENT_DETAILS_ENCRYPTION_KEY` with the generated value, and redeploy. Keep
+the key private, do not put it in frontend variables or source control, and
+keep the same key across redeployments; replacing it makes previously stored
+payout details impossible to decrypt. Use a separate generated key for each
+environment.

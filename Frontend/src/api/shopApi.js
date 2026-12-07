@@ -72,3 +72,11 @@ export const updateShopStatus = async (
 
   return response.data;
 };
+
+export const savePayoutDetails = async (formData) => {
+  const response = await api.post(
+    "/shops/payout-details",
+    formData
+  );
+  return response.data;
+};

@@ -16,7 +16,6 @@ import QuickActions from "../../components/Shopkeeper/Dashboard/QuickActions";
 import RecentOrders from "../../components/Shopkeeper/Dashboard/RecentOrders";
 import OrdersNeedAttention from "../../components/Shopkeeper/Dashboard/OrdersNeedAttention";
 import BottomNavbar from "../../components/Shopkeeper/BottomNavbar";
-import PayoutDetailsForm from "../../components/PayoutDetailsForm";
 
 // Icons
 import { TrendingUp, ShoppingBag, Clock, Package } from "lucide-react";
@@ -25,7 +24,6 @@ const Dashboard = () => {
   const [shop, setShop] = useState(null);
   const [orders, setOrders] = useState([]);
   const [sellerBalance, setSellerBalance] = useState(0);
-  const [sellerPayout, setSellerPayout] = useState({ eligible: false, details: null });
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [ordersLoading, setOrdersLoading] = useState(true);
@@ -89,10 +87,6 @@ const Dashboard = () => {
       try {
         const balanceResponse = await api.get("/shops/my-balance");
         setSellerBalance(Number(balanceResponse.data?.balance) || 0);
-        setSellerPayout({
-          eligible: Boolean(balanceResponse.data?.payoutEligible),
-          details: balanceResponse.data?.payoutDetails || null,
-        });
       } catch (balanceError) {
         console.error("Error fetching seller balance:", balanceError);
       }
@@ -301,16 +295,6 @@ const Dashboard = () => {
               loading={ordersLoading}
             />
           </div>
-        </div>
-
-        <div className="mb-8">
-          <PayoutDetailsForm
-            title="Seller"
-            eligible={sellerPayout.eligible}
-            details={sellerPayout.details}
-            endpoint="/shops/payout-details"
-            onSaved={(details) => setSellerPayout((current) => ({ ...current, details }))}
-          />
         </div>
 
         {/* Quick Actions */}

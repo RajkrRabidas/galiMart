@@ -36,6 +36,7 @@ const PayoutDetailsForm = ({ eligible, details, endpoint, onSaved, title }) => {
       }));
       toast.success(data.message || "Payout details saved");
     } catch (error) {
+      console.error(error);
       toast.error(error.response?.data?.message || "Unable to save payout details");
     } finally {
       setSaving(false);
