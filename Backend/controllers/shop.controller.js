@@ -1,6 +1,9 @@
 const shopModel = require("../models/shop.model");
 const orderModel = require("../models/order");
 const { createStoredPayoutDetails, toPublicPayoutDetails } = require("../utils/payoutDetails");
+const SellerPayoutRequest = require("../models/sellerPayoutRequest.model");
+const { getSellerPayoutBalance } = require("../services/sellerPayouts");
+const { payoutAmountToPaise } = require("../utils/sellerPayout");
 const uploadCloudinary = require("../utils/cloudinary");
 const asyncHandler = require("../utils/asyncHandler");
 const jwt = require("jsonwebtoken");
@@ -193,31 +196,6 @@ const fetchMyShop = asyncHandler(async (req, res) => {
   return res.json(shop)
 });
 
-const getSellerBalanceSummary = async (shopId) => {
-  const [summary] = await orderModel.aggregate([
-    {
-      $match: {
-        shopId: String(shopId),
-        paymentStatus: "paid",
-        status: "delivered",
-        settlementStatus: { $nin: ["refunded", "cancelled"] },
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        balance: { $sum: { $ifNull: ["$sellerPayout", 0] } },
-        completedOrders: { $sum: 1 },
-      },
-    },
-  ]);
-
-  return {
-    balance: summary?.balance || 0,
-    completedOrders: summary?.completedOrders || 0,
-  };
-};
-
 const getMySellerBalance = asyncHandler(async (req, res) => {
   if (!req.user) {
     return sendError(res, 401, UNAUTHORIZED);
@@ -230,13 +208,25 @@ const getMySellerBalance = asyncHandler(async (req, res) => {
     return sendError(res, 404, SHOP_NOT_FOUND);
   }
 
-  const summary = await getSellerBalanceSummary(shop._id);
+  const [summary, activeRequest, payoutRequests] = await Promise.all([
+    getSellerPayoutBalance(shop._id),
+    SellerPayoutRequest.findOne({ shopId: shop._id, active: true })
+      .select("-payoutDetails.encryptedPayload")
+      .lean(),
+    SellerPayoutRequest.find({ shopId: shop._id })
+      .select("-payoutDetails.encryptedPayload")
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .lean(),
+  ]);
 
   return res.json({
     ...summary,
     payoutEligible: summary.balance > 0,
     payoutDetails: toPublicPayoutDetails(shop.payoutDetails),
-    payoutMethod: "Manual bank transfer",
+    activePayoutRequest: activeRequest,
+    payoutRequests,
+    payoutMethod: "Manual bank or UPI transfer",
   });
 });
 
@@ -250,7 +240,7 @@ const saveMySellerPayoutDetails = asyncHandler(async (req, res) => {
     return sendError(res, 404, SHOP_NOT_FOUND);
   }
 
-  const summary = await getSellerBalanceSummary(shop._id);
+  const summary = await getSellerPayoutBalance(shop._id);
   if (!summary.balance) {
     return sendError(res, 409, "Payout details can be added once your first completed order has an earnings balance.");
   }
@@ -266,6 +256,70 @@ const saveMySellerPayoutDetails = asyncHandler(async (req, res) => {
     message: "Payout details saved securely. Transfers will be made manually.",
     payoutDetails: toPublicPayoutDetails(shop.payoutDetails),
   });
+});
+
+const requestMySellerPayout = asyncHandler(async (req, res) => {
+  if (!req.user) {
+    return sendError(res, 401, UNAUTHORIZED);
+  }
+
+  const shop = await shopModel
+    .findOne({ ownerId: req.user._id })
+    .select("+payoutDetails.encryptedPayload");
+  if (!shop) {
+    return sendError(res, 404, SHOP_NOT_FOUND);
+  }
+
+  if (!shop.payoutDetails?.method || !shop.payoutDetails?.encryptedPayload) {
+    return sendError(res, 409, "Add payout details before requesting a withdrawal.");
+  }
+
+  const existingRequest = await SellerPayoutRequest.findOne({ shopId: shop._id, active: true }).lean();
+  if (existingRequest) {
+    return sendError(res, 409, "You already have an open payout request. Wait for it to be completed or rejected.");
+  }
+
+  let amountPaise;
+  try {
+    amountPaise = payoutAmountToPaise(req.body?.amount);
+  } catch (error) {
+    return sendError(res, error.statusCode || 400, error.message);
+  }
+
+  const summary = await getSellerPayoutBalance(shop._id);
+  if (amountPaise > summary.availablePaise) {
+    return sendError(res, 400, `Withdrawal amount exceeds your available balance of ₹${summary.balance.toFixed(2)}.`);
+  }
+
+  try {
+    const payoutRequest = await SellerPayoutRequest.create({
+      shopId: shop._id,
+      amount: amountPaise / 100,
+      payoutDetails: {
+        method: shop.payoutDetails.method,
+        accountHolderName: shop.payoutDetails.accountHolderName,
+        accountLast4: shop.payoutDetails.accountLast4 || null,
+        upiIdMasked: shop.payoutDetails.upiIdMasked || null,
+        encryptedPayload: shop.payoutDetails.encryptedPayload,
+      },
+    });
+
+    return res.status(201).json({
+      message: "Payout request submitted. The admin will review and transfer it manually.",
+      payoutRequest: {
+        _id: payoutRequest._id,
+        amount: payoutRequest.amount,
+        status: payoutRequest.status,
+        payoutDetails: toPublicPayoutDetails(payoutRequest.payoutDetails),
+        createdAt: payoutRequest.createdAt,
+      },
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return sendError(res, 409, "You already have an open payout request. Wait for it to be completed or rejected.");
+    }
+    throw error;
+  }
 });
 
 const updateStatusShop = asyncHandler(async (req, res) => {
@@ -478,6 +532,7 @@ module.exports = {
   getMyShop,
   getMySellerBalance,
   saveMySellerPayoutDetails,
+  requestMySellerPayout,
   fetchSingleShop,
   verifyShop,
 };

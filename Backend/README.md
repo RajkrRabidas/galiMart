@@ -47,3 +47,17 @@ the key private, do not put it in frontend variables or source control, and
 keep the same key across redeployments; replacing it makes previously stored
 payout details impossible to decrypt. Use a separate generated key for each
 environment.
+
+## Manual seller withdrawals
+
+Sellers can request withdrawals from their available balance (paid, delivered
+orders only), after saving payout details. A request reserves its amount and
+only one request per shop can be open at a time. Admins approve or reject
+requests; after an offline bank/UPI transfer, an admin records its transfer
+reference to mark it paid. Request account details are encrypted and snapshotted
+so changing the seller's saved account does not alter an existing request.
+
+Before enabling withdrawals, reconcile any seller transfers made manually
+before this feature was deployed. Those historical transfers were not recorded
+as payout requests and cannot be inferred automatically. A settled order is
+excluded from the available balance.

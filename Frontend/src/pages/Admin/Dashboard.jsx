@@ -15,7 +15,11 @@ import {
   getAdminOverview,
   getAdminUsers,
   getManualPayoutDetails,
+  getManualPayoutRequestDetails,
   getManualPayoutQueue,
+  approveManualPayoutRequest,
+  rejectManualPayoutRequest,
+  markManualPayoutRequestPaid,
   rejectRider,
   rejectShop,
   suspendRider,
@@ -158,6 +162,9 @@ const AdminTools = ({ overview, users, orders, complaints, logs, search, setSear
   const [payoutLoading, setPayoutLoading] = useState(false);
   const [revealedPayouts, setRevealedPayouts] = useState({});
   const [revealingPayout, setRevealingPayout] = useState("");
+  const [payoutAction, setPayoutAction] = useState("");
+  const [payoutReasons, setPayoutReasons] = useState({});
+  const [transferReferences, setTransferReferences] = useState({});
   const filteredUsers = users.filter((user) => !search || user.phone?.includes(search) || user.role?.includes(search));
   const filteredOrders = orders.filter((order) => !orderStatus || order.status === orderStatus);
   const totalEarning = Number(overview.totalEarning ?? overview.revenue?.amount ?? 0);
@@ -178,7 +185,7 @@ const AdminTools = ({ overview, users, orders, complaints, logs, search, setSear
   };
 
   const revealPayoutDetails = async (type, item) => {
-    const key = `${type}:${item.entityId}`;
+    const key = item.requestId ? `seller:${item.requestId}` : `${type}:${item.entityId}`;
     if (revealedPayouts[key]) {
       setRevealedPayouts((current) => ({ ...current, [key]: null }));
       return;
@@ -186,12 +193,37 @@ const AdminTools = ({ overview, users, orders, complaints, logs, search, setSear
 
     setRevealingPayout(key);
     try {
-      const response = await getManualPayoutDetails(type, item.entityId);
+      const response = item.requestId
+        ? await getManualPayoutRequestDetails(item.requestId)
+        : await getManualPayoutDetails(type, item.entityId);
       setRevealedPayouts((current) => ({ ...current, [key]: response.payoutDetails }));
     } catch (error) {
       toast.error(error.response?.data?.message || "Unable to reveal payout details");
     } finally {
       setRevealingPayout("");
+    }
+  };
+
+  const updatePayoutRequest = async (item, action) => {
+    const requestId = item.requestId;
+    setPayoutAction(requestId);
+    try {
+      if (action === "approve") {
+        await approveManualPayoutRequest(requestId);
+        toast.success("Payout request approved");
+      } else if (action === "reject") {
+        await rejectManualPayoutRequest(requestId, payoutReasons[requestId] || "");
+        toast.success("Payout request rejected");
+      } else {
+        await markManualPayoutRequestPaid(requestId, transferReferences[requestId] || "");
+        toast.success("Payout marked as paid");
+      }
+      setRevealedPayouts({});
+      await loadPayoutQueue();
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to update payout request");
+    } finally {
+      setPayoutAction("");
     }
   };
 
@@ -233,18 +265,27 @@ const AdminTools = ({ overview, users, orders, complaints, logs, search, setSear
       </div>
       {payoutLoading && !payoutQueue ? <p className="py-8 text-center text-slate-500">Loading payout totals…</p> : payoutRows.length === 0 ? <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No completed earnings to reconcile yet.</p> : <div className="space-y-3">
         {payoutRows.map((item) => {
-          const key = `${item.payoutType}:${item.entityId}`;
+          const key = item.requestId ? `seller:${item.requestId}` : `${item.payoutType}:${item.entityId}`;
           const fullDetails = revealedPayouts[key];
           return <article key={key} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="font-bold text-slate-900">{item.name} <span className="ml-1 rounded-full bg-white px-2 py-1 text-[10px] uppercase tracking-wide text-slate-500">{item.payoutType}</span></p><p className="mt-1 text-sm text-slate-500">{item.phone || "No phone listed"} · {item.completedCount} completed {item.payoutType === "seller" ? "orders" : "deliveries"}</p></div>
-              <p className="text-lg font-black text-emerald-700">₹{Number(item.cumulativeEarnings || 0).toLocaleString("en-IN")}</p>
+              <div><p className="font-bold text-slate-900">{item.name} <span className="ml-1 rounded-full bg-white px-2 py-1 text-[10px] uppercase tracking-wide text-slate-500">{item.requestId ? "seller request" : item.payoutType}</span></p><p className="mt-1 text-sm text-slate-500">{item.phone || "No phone listed"} · {item.requestId ? `${item.status} · requested ${new Date(item.requestedAt).toLocaleString()}` : `${item.completedCount} completed deliveries`}</p></div>
+              <p className="text-lg font-black text-emerald-700">₹{Number(item.requestId ? item.amount : item.cumulativeEarnings || 0).toLocaleString("en-IN")}</p>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
               <p className="text-xs text-slate-600">{item.payoutDetails ? `${item.payoutDetails.method === "upi" ? "UPI" : "Bank"} · ${item.payoutDetails.method === "upi" ? item.payoutDetails.upiIdMasked : `•••• ${item.payoutDetails.accountLast4}`}` : "Payout details not provided"}</p>
               {item.payoutDetails && <button type="button" onClick={() => revealPayoutDetails(item.payoutType, item)} disabled={revealingPayout === key} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60">{revealingPayout === key ? "Loading…" : fullDetails ? "Hide full details" : "Reveal for transfer"}</button>}
             </div>
             {fullDetails && <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><p className="font-semibold">{fullDetails.accountHolderName}</p>{fullDetails.method === "upi" ? <p className="mt-1 font-mono">UPI ID: {fullDetails.upiId}</p> : <><p className="mt-1 font-mono">Account: {fullDetails.accountNumber}</p><p className="mt-1 font-mono">IFSC: {fullDetails.ifsc}</p></>}<p className="mt-3 text-xs">Sensitive details shown for manual transfer. Do not copy them into a shared sheet.</p></div>}
+            {item.requestId && item.status === "pending" && <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row">
+              <button type="button" disabled={payoutAction === item.requestId} onClick={() => updatePayoutRequest(item, "approve")} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{payoutAction === item.requestId ? "Updating…" : "Approve"}</button>
+              <input value={payoutReasons[item.requestId] || ""} onChange={(event) => setPayoutReasons((current) => ({ ...current, [item.requestId]: event.target.value }))} maxLength={500} placeholder="Reason required to reject" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <button type="button" disabled={payoutAction === item.requestId || !payoutReasons[item.requestId]?.trim()} onClick={() => updatePayoutRequest(item, "reject")} className="rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">Reject</button>
+            </div>}
+            {item.requestId && item.status === "approved" && <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-3 sm:flex-row">
+              <input value={transferReferences[item.requestId] || ""} onChange={(event) => setTransferReferences((current) => ({ ...current, [item.requestId]: event.target.value }))} maxLength={120} placeholder="Bank/UPI transfer reference (UTR)" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <button type="button" disabled={payoutAction === item.requestId || !transferReferences[item.requestId]?.trim()} onClick={() => updatePayoutRequest(item, "paid")} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{payoutAction === item.requestId ? "Updating…" : "Mark paid"}</button>
+            </div>}
           </article>;
         })}
       </div>}

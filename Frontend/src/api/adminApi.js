@@ -6,6 +6,10 @@ export const updateAdminUserStatus = async (id, blocked, reason = "") => (await 
 export const getAdminOrders = async (params = {}) => (await api.get("/admin/orders", { params })).data;
 export const getManualPayoutQueue = async () => (await api.get("/admin/payouts/manual")).data;
 export const getManualPayoutDetails = async (type, entityId) => (await api.get(`/admin/payouts/manual/${type}/${entityId}`)).data;
+export const getManualPayoutRequestDetails = async (requestId) => (await api.get(`/admin/payouts/requests/${requestId}/details`)).data;
+export const approveManualPayoutRequest = async (requestId) => (await api.patch(`/admin/payouts/requests/${requestId}/approve`)).data;
+export const rejectManualPayoutRequest = async (requestId, reason) => (await api.patch(`/admin/payouts/requests/${requestId}/reject`, { reason })).data;
+export const markManualPayoutRequestPaid = async (requestId, transferReference) => (await api.patch(`/admin/payouts/requests/${requestId}/paid`, { transferReference })).data;
 export const getAdminComplaints = async (status = "") => (await api.get("/admin/complaints", { params: { status } })).data;
 export const updateAdminComplaint = async (id, payload) => (await api.patch(`/admin/complaints/${id}`, payload)).data;
 export const getAdminActivityLogs = async () => (await api.get("/admin/activity-logs")).data;

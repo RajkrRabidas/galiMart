@@ -9,6 +9,10 @@ router.patch('/users/:userId/status', isAuth, isAdmin, controller.updateUserStat
 router.get('/orders', isAuth, isAdmin, controller.getOrders);
 router.get('/payouts/manual', isAuth, isAdmin, controller.getManualPayoutQueue);
 router.get('/payouts/manual/:type/:entityId', isAuth, isAdmin, controller.getManualPayoutDetails);
+router.get('/payouts/requests/:requestId/details', isAuth, isAdmin, controller.getManualPayoutRequestDetails);
+router.patch('/payouts/requests/:requestId/approve', isAuth, isAdmin, controller.approveSellerPayoutRequest);
+router.patch('/payouts/requests/:requestId/reject', isAuth, isAdmin, controller.rejectSellerPayoutRequest);
+router.patch('/payouts/requests/:requestId/paid', isAuth, isAdmin, controller.markSellerPayoutRequestPaid);
 router.get('/complaints', isAuth, isAdmin, controller.getComplaints);
 router.patch('/complaints/:complaintId', isAuth, isAdmin, controller.updateComplaint);
 router.get('/activity-logs', isAuth, isAdmin, controller.getActivityLogs);

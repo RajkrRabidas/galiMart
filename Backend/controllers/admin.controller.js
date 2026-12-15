@@ -5,6 +5,7 @@ const userModel = require("../models/user.model");
 const orderModel = require("../models/order");
 const complaintModel = require("../models/complaint.model");
 const adminActivityModel = require("../models/adminActivity.model");
+const SellerPayoutRequest = require("../models/sellerPayoutRequest.model");
 const { decryptPayoutDetails, toPublicPayoutDetails } = require("../utils/payoutDetails");
 
 const logActivity = (req, action, entityType, entityId, reason = null, metadata = null) =>
@@ -213,18 +214,10 @@ const getManualPayoutQueue = async (req, res) => {
     settlementStatus: { $nin: ["refunded", "cancelled"] },
   };
 
-  const [sellerTotals, riderTotals] = await Promise.all([
-    orderModel.aggregate([
-      { $match: completedPaidOrderMatch },
-      {
-        $group: {
-          _id: "$shopId",
-          amount: { $sum: { $ifNull: ["$sellerPayout", 0] } },
-          completedOrders: { $sum: 1 },
-        },
-      },
-      { $match: { amount: { $gt: 0 } } },
-    ]),
+  const [sellerRequests, riderTotals] = await Promise.all([
+    SellerPayoutRequest.find({ status: { $in: ["pending", "approved"] } })
+      .sort({ createdAt: 1 })
+      .lean(),
     orderModel.aggregate([
       { $match: { ...completedPaidOrderMatch, riderId: { $nin: [null, ""] } } },
       {
@@ -247,10 +240,9 @@ const getManualPayoutQueue = async (req, res) => {
   ]);
 
   const [shops, riders] = await Promise.all([
-    sellerTotals.length
-      ? shopModel
-          .find({ _id: { $in: sellerTotals.map(({ _id }) => _id) } })
-          .select("name phone payoutDetails.method payoutDetails.accountHolderName payoutDetails.accountLast4 payoutDetails.upiIdMasked payoutDetails.updatedAt")
+    sellerRequests.length
+      ? shopModel.find({ _id: { $in: sellerRequests.map(({ shopId }) => shopId) } })
+          .select("name phone")
           .lean()
       : [],
     riderTotals.length
@@ -263,15 +255,18 @@ const getManualPayoutQueue = async (req, res) => {
 
   const shopById = new Map(shops.map((shop) => [String(shop._id), shop]));
   const riderById = new Map(riders.map((rider) => [String(rider._id), rider]));
-  const sellerPayouts = sellerTotals.map((total) => {
-    const shop = shopById.get(String(total._id));
+  const sellerPayouts = sellerRequests.map((payoutRequest) => {
+    const shop = shopById.get(String(payoutRequest.shopId));
     return {
-      entityId: String(total._id),
+      entityId: String(payoutRequest.shopId),
+      requestId: String(payoutRequest._id),
       name: shop?.name || "Unknown shop",
       phone: shop?.phone || null,
-      cumulativeEarnings: total.amount,
-      completedOrders: total.completedOrders,
-      payoutDetails: toPublicPayoutDetails(shop?.payoutDetails),
+      amount: payoutRequest.amount,
+      cumulativeEarnings: payoutRequest.amount,
+      status: payoutRequest.status,
+      requestedAt: payoutRequest.createdAt,
+      payoutDetails: toPublicPayoutDetails(payoutRequest.payoutDetails),
     };
   });
   const riderPayouts = riderTotals.map((total) => {
@@ -294,8 +289,117 @@ const getManualPayoutQueue = async (req, res) => {
   return res.json({
     sellers: sellerPayouts,
     riders: riderPayouts,
-    note: "Amounts are cumulative completed earnings. Reconcile against the manual transfer sheet before paying; transfers are not recorded in the app.",
+    note: "Seller requests reserve their amount until rejected or marked paid. For riders, amounts remain cumulative and must be reconciled manually.",
   });
+};
+
+const getManualPayoutRequestDetails = async (req, res) => {
+  const { requestId } = req.params;
+  if (!findByIdOrBadRequest(requestId, "payout request", res)) return;
+
+  const payoutRequest = await SellerPayoutRequest.findById(requestId)
+    .select("+payoutDetails.encryptedPayload");
+  if (!payoutRequest) return res.status(404).json({ message: "Payout request not found." });
+
+  let details;
+  try {
+    details = decryptPayoutDetails(payoutRequest.payoutDetails);
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({ message: error.message });
+  }
+  if (!details) {
+    return res.status(404).json({ message: "Payout details are not available for this request." });
+  }
+
+  await logActivity(req, "view_payout_request_details", "payout_request", requestId);
+  return res.json({ payoutDetails: details });
+};
+
+const approveSellerPayoutRequest = async (req, res) => {
+  const { requestId } = req.params;
+  if (!findByIdOrBadRequest(requestId, "payout request", res)) return;
+
+  const payoutRequest = await SellerPayoutRequest.findOneAndUpdate(
+    { _id: requestId, status: "pending", active: true },
+    { $set: { status: "approved", reviewedBy: req.user._id, reviewedAt: new Date() } },
+    { new: true },
+  );
+  if (!payoutRequest) {
+    return res.status(409).json({ message: "Only pending payout requests can be approved." });
+  }
+
+  await logActivity(req, "approve", "payout_request", requestId, null, {
+    shopId: String(payoutRequest.shopId),
+    amount: payoutRequest.amount,
+  });
+  return res.json({ message: "Payout request approved.", payoutRequest });
+};
+
+const rejectSellerPayoutRequest = async (req, res) => {
+  const { requestId } = req.params;
+  if (!findByIdOrBadRequest(requestId, "payout request", res)) return;
+
+  const reason = String(req.body?.reason || "").trim();
+  if (!reason || reason.length > 500) {
+    return res.status(400).json({ message: "Enter a rejection reason (up to 500 characters)." });
+  }
+
+  const payoutRequest = await SellerPayoutRequest.findOneAndUpdate(
+    { _id: requestId, status: { $in: ["pending", "approved"] }, active: true },
+    {
+      $set: {
+        status: "rejected",
+        active: false,
+        rejectionReason: reason,
+        reviewedBy: req.user._id,
+        reviewedAt: new Date(),
+      },
+    },
+    { new: true },
+  );
+  if (!payoutRequest) {
+    return res.status(409).json({ message: "Only open payout requests can be rejected." });
+  }
+
+  await logActivity(req, "reject", "payout_request", requestId, reason, {
+    shopId: String(payoutRequest.shopId),
+    amount: payoutRequest.amount,
+  });
+  return res.json({ message: "Payout request rejected.", payoutRequest });
+};
+
+const markSellerPayoutRequestPaid = async (req, res) => {
+  const { requestId } = req.params;
+  if (!findByIdOrBadRequest(requestId, "payout request", res)) return;
+
+  const transferReference = String(req.body?.transferReference || "").trim();
+  if (!transferReference || transferReference.length > 120) {
+    return res.status(400).json({ message: "Enter the bank/UPI transfer reference (up to 120 characters)." });
+  }
+
+  const payoutRequest = await SellerPayoutRequest.findOneAndUpdate(
+    { _id: requestId, status: "approved", active: true },
+    {
+      $set: {
+        status: "paid",
+        active: false,
+        transferReference,
+        paidBy: req.user._id,
+        paidAt: new Date(),
+      },
+    },
+    { new: true },
+  );
+  if (!payoutRequest) {
+    return res.status(409).json({ message: "Only approved payout requests can be marked paid." });
+  }
+
+  await logActivity(req, "mark_paid", "payout_request", requestId, null, {
+    shopId: String(payoutRequest.shopId),
+    amount: payoutRequest.amount,
+    transferReference,
+  });
+  return res.json({ message: "Payout marked as paid.", payoutRequest });
 };
 
 const getManualPayoutDetails = async (req, res) => {
@@ -469,6 +573,10 @@ module.exports = {
   getOrders,
   getManualPayoutQueue,
   getManualPayoutDetails,
+  getManualPayoutRequestDetails,
+  approveSellerPayoutRequest,
+  rejectSellerPayoutRequest,
+  markSellerPayoutRequestPaid,
   getComplaints,
   updateComplaint,
   getActivityLogs,

@@ -10,6 +10,7 @@ const {
   getMyShop,
   getMySellerBalance,
   saveMySellerPayoutDetails,
+  requestMySellerPayout,
   verifyShop,
 } = require("../controllers/shop.controller")
 
@@ -42,5 +43,6 @@ router.get("/getAll/:id", isAuth, fetchSingleShop)
 router.get("/my-shop", isAuth, getMyShop);
 router.get("/my-balance", isAuth, isSeller, getMySellerBalance);
 router.post("/payout-details", isAuth, isSeller, saveMySellerPayoutDetails);
+router.post("/payout-requests", isAuth, isSeller, requestMySellerPayout);
 
 module.exports = router

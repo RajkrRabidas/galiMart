@@ -19,6 +19,7 @@ import api from "../../api/axios";
 import { getMenuItems } from "../../api/menuApi";
 import BottomNavbar from "../../components/Shopkeeper/BottomNavbar";
 import PayoutDetailsForm from "../../components/PayoutDetailsForm";
+import SellerPayoutPanel from "../../components/Shopkeeper/SellerPayoutPanel";
 import { SHOP_CATEGORIES } from "../../constants/shopCategories";
 import { useAuth } from "../../context/AuthContext";
 import { updateShopStatus } from "../../api/shopApi";
@@ -149,6 +150,11 @@ const Profile = () => {
       localStorage.removeItem("shopId");
       navigate("/login");
     }
+  };
+
+  const refreshPayout = async () => {
+    const response = await api.get("/shops/my-balance");
+    setPayout(response.data);
   };
 
   if (loading) {
@@ -338,11 +344,11 @@ const Profile = () => {
           </div>
         </section>
 
-        {payout?.payoutEligible ? (
+        {payout?.payoutEligible || payout?.payoutDetails ? (
           <div className="mt-6">
             <PayoutDetailsForm
               title="Seller"
-              eligible={payout.payoutEligible}
+              eligible={payout.payoutEligible || Boolean(payout.payoutDetails)}
               details={payout.payoutDetails}
               endpoint="/shops/payout-details"
               onSaved={(details) => setPayout((current) => ({ ...current, payoutDetails: details }))}
@@ -361,6 +367,8 @@ const Profile = () => {
             </p>
           </section>
         )}
+
+        {!payoutError && payout && <SellerPayoutPanel payout={payout} onRefresh={refreshPayout} />}
 
         <button
           type="button"
