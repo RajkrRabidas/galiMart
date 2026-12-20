@@ -240,13 +240,14 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen bg-linear-to-l from-emerald-50 via-white to-white pb-24">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 md:py-8">
+      <div className="max-w-7xl mx-auto px-4">
         {/* Header */}
         <DashboardHeader
           isOpen={shop?.isOpen || false}
           onToggleOpen={handleToggleOpenStatus}
           loading={loading}
           shop={shop}
+          pendingOrderCount={pendingOrders.length}
         />
 
         {/* Shop Snapshot */}

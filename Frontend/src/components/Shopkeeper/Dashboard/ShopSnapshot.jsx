@@ -2,6 +2,7 @@ import { SquarePen } from "lucide-react";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import api from "../../../api/axios";
+import ProgressButton from "../../ui/ProgressButton";
 
 const ShopSnapshot = ({ shop, onShopUpdate, loading }) => {
   const [editMode, setEditMode] = useState(false);
@@ -22,7 +23,7 @@ const ShopSnapshot = ({ shop, onShopUpdate, loading }) => {
         description,
       });
 
-      onShopUpdate(data.shop);
+      onShopUpdate(data.data)
       setEditMode(false);
       toast.success("Shop updated successfully");
     } catch (error) {
@@ -40,7 +41,7 @@ const ShopSnapshot = ({ shop, onShopUpdate, loading }) => {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6">
+    <div className="reveal-mask bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6">
       <div className="flex gap-4">
         {/* Shop Image */}
         {shop?.image && (
@@ -83,7 +84,7 @@ const ShopSnapshot = ({ shop, onShopUpdate, loading }) => {
               )}
 
               {shop?.autoLocation?.formattedAddress && (
-                <p className="text-xs text-gray-500 mt-1 truncate">
+                <p className="text-xs text-gray-500 mt-1">
                   📍 {shop.autoLocation.formattedAddress}
                 </p>
               )}
@@ -102,13 +103,15 @@ const ShopSnapshot = ({ shop, onShopUpdate, loading }) => {
 
           {editMode && (
             <div className="flex gap-2 mt-3">
-              <button
+              <ProgressButton
                 onClick={handleSave}
                 disabled={isSaving || loading}
+                loading={isSaving}
+                loadingText="Saving..."
                 className="px-3 py-1.5 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50 transition cursor-pointer"
               >
                 Save
-              </button>
+              </ProgressButton>
               <button
                 onClick={handleCancel}
                 className="px-3 py-1.5 bg-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-300 transition cursor-pointer"

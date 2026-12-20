@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, ZoomIn, X } from "lucide-react";
+import { motion } from "framer-motion";
 
-const ProductImage = ({ image, productName }) => {
+const ProductImage = ({ image, productName, productId }) => {
   const [selectedImage, setSelectedImage] = useState(image);
   const [isZoomed, setIsZoomed] = useState(false);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
@@ -20,7 +21,10 @@ const ProductImage = ({ image, productName }) => {
   return (
     <div className="space-y-4">
       {/* Main Image Container */}
-      <div className="relative bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+      <motion.div
+        layoutId={productId ? `product-card-${productId}` : undefined}
+        className="relative bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm"
+      >
         <div
           className="relative w-full aspect-square flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 cursor-zoom-in hover:cursor-pointer overflow-hidden"
           onMouseMove={handleMouseMove}
@@ -47,7 +51,7 @@ const ProductImage = ({ image, productName }) => {
             <span>Click to zoom</span>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Thumbnail Gallery */}
       {images.length > 1 && (

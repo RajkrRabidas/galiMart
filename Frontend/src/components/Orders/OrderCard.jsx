@@ -1,6 +1,7 @@
 import OrderStatusBadge from "./OrderStatusBadge";
 import { useNavigate } from "react-router-dom";
 import { Eye, MapPin, Zap } from "lucide-react";
+import { motion } from "framer-motion";
 
 const OrderCard = ({ order }) => {
   const navigate = useNavigate();
@@ -15,7 +16,10 @@ const OrderCard = ({ order }) => {
   const orderDate = order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "-";
 
   return (
-    <article className="group relative overflow-hidden rounded-2xl border border-slate-200/50 bg-gradient-to-br from-white via-white to-slate-50 transition duration-300 hover:-translate-y-1 hover:border-emerald-200/70 hover:shadow-lg sm:p-5 p-4">
+    <motion.article
+      layoutId={`order-card-${orderId}`}
+      className="reveal-mask group relative overflow-hidden rounded-2xl border border-slate-200/50 bg-gradient-to-br from-white via-white to-slate-50 transition duration-300 hover:-translate-y-1 hover:border-emerald-200/70 hover:shadow-lg sm:p-5 p-4"
+    >
       
       {/* Status indicator bar */}
       <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r " />
@@ -103,7 +107,7 @@ const OrderCard = ({ order }) => {
         </div>
       </div>
 
-    </article>
+    </motion.article>
   );
 };
 

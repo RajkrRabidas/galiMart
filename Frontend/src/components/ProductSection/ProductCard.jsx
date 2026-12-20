@@ -53,6 +53,7 @@ const ProductCard = ({ product, shopId }) => {
 
   return (
     <motion.div
+      layoutId={`product-card-${productId}`}
       whileHover={{ y: -8, scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 280, damping: 20 }}

@@ -1,6 +1,6 @@
 const ProductCardSkeleton = () => {
   return (
-    <div className="bg-white rounded-2xl shadow-md overflow-hidden animate-pulse">
+    <div className="bg-white rounded-2xl shadow-md overflow-hidden skeleton-handoff">
       {/* Image skeleton */}
       <div className="w-full h-48 bg-gray-200" />
 

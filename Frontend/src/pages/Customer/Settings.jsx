@@ -3,6 +3,7 @@ import BottomNavbar from "../../components/BottomNavbar/BottomNavbar";
 import { Moon, Sun, Globe, Shield, FileText, Info, Lock } from "lucide-react";
 import toast from "react-hot-toast";
 import { useTheme } from "../../context/ThemeContext";
+import { motion } from "framer-motion";
 
 const Settings = () => {
   const navigate = useNavigate();
@@ -37,14 +38,18 @@ const Settings = () => {
               <span>{darkMode ? "Dark Mode" : "Light Mode"}</span>
             </div>
 
-            <span
+            <motion.span
               aria-hidden="true"
-              className={`relative h-6 w-11 rounded-full transition-colors ${darkMode ? "bg-emerald-600" : "bg-slate-300"}`}
+              animate={{ scale: darkMode ? [1, 0.92, 1] : [1, 0.92, 1] }}
+              transition={{ duration: 0.18 }}
+              className={`toggle-squash relative h-6 w-11 rounded-full transition-colors ${darkMode ? "bg-emerald-600" : "bg-slate-300"}`}
             >
-              <span
-                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${darkMode ? "translate-x-2" : "translate-x-0.5"}`}
+              <motion.span
+                animate={{ x: darkMode ? 20 : 2 }}
+                transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow"
               />
-            </span>
+            </motion.span>
           </button>
 
           <button

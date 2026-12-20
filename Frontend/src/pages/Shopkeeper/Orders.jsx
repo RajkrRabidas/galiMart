@@ -18,6 +18,7 @@ import {
 } from "../../api/orderApi";
 import newOrderSound from "../../assets/notification.wav";
 import { createNotificationPlayer } from "../../utils/notificationSound";
+import { motion } from "framer-motion";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -272,13 +273,28 @@ const Orders = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setFilter(item.id)}
-                  className={`rounded-full border px-4 py-2 text-sm font-medium transition-all duration-200 cursor-pointer ${
+                  className={`relative overflow-hidden rounded-full border px-4 py-2 text-sm font-medium transition-all duration-200 cursor-pointer ${
                     isActive
-                      ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
+                      ? "border-emerald-600 text-white shadow-sm"
                       : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
                   }`}
                 >
-                  {item.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="seller-order-pill"
+                      className="absolute inset-0 rounded-full bg-emerald-600"
+                      transition={{ type: "spring", stiffness: 520, damping: 32 }}
+                    />
+                  )}
+                  <motion.span
+                    key={`${item.id}-${isActive}`}
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18 }}
+                    className="relative z-10"
+                  >
+                    {item.label}
+                  </motion.span>
                 </button>
               );
             })}

@@ -5,6 +5,7 @@ import { getShopById } from "../../api/shopApi";
 import { getMenuItems } from "../../api/menuApi";
 import ProductCard from "../../components/ProductSection/ProductCard";
 import BottomNavbar from "../../components/BottomNavbar/BottomNavbar";
+import { motion } from "framer-motion";
 
 const ShopDetails = () => {
   const { id } = useParams();
@@ -112,7 +113,10 @@ const ShopDetails = () => {
   return (
     <div className="min-h-screen bg-slate-100">
       <div className="mx-auto max-w-6xl px-4 pb-28 pt-4">
-        <div className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-[0_24px_50px_rgba(15,23,42,0.06)]">
+        <motion.div
+          layoutId={`shop-card-${id}`}
+          className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-[0_24px_50px_rgba(15,23,42,0.06)]"
+        >
           <div className="flex items-center gap-4">
             <img
               src={shop.image}
@@ -136,7 +140,7 @@ const ShopDetails = () => {
               4.8
             </div>
           </div>
-        </div>
+        </motion.div>
 
         <div className="mt-5 rounded-[24px] border border-slate-200 bg-white p-3 shadow-sm">
           <label className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-3">

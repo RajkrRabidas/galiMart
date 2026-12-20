@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Package, AlertCircle, CheckCircle } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Package, AlertCircle, CheckCircle, Plus, SlidersHorizontal, Pencil, Trash2, ShoppingBag } from "lucide-react";
 import toast from "react-hot-toast";
 import ProductCard from "../../components/Shopkeeper/Products/ProductCard";
 import ProductHeader from "../../components/Shopkeeper/Products/ProductHeader";
@@ -8,11 +9,18 @@ import LoadingSkeletons from "../../components/Shopkeeper/Products/LoadingSkelet
 import { useShops } from "../../context/ShopContext";
 import { getMenuItems, deleteMenuItem } from "../../api/menuApi";
 import BottomNavbar from "../../components/Shopkeeper/BottomNavbar";
+import DashboardHeader from "../../components/Shopkeeper/Dashboard/DashboardHeader";
+import { useAuth } from "../../context/AuthContext";
+import { toggleMenuStatus } from "../../api/menuApi";
 
 const Products = () => {
   const { getMyShop } = useShops();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const [shop, setShop] = useState(null);
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(searchParams.get("search") || "");
   const [selectedAvailability, setSelectedAvailability] = useState("all");
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -28,6 +36,7 @@ const Products = () => {
     const loadProducts = async () => {
       try {
         let shop = await getMyShop();
+        setShop(shop);
         const shopId = shop?._id ?? localStorage.getItem("shopId");
 
         if (shopId) {
@@ -90,11 +99,15 @@ const Products = () => {
     const outOfStockProducts = products.filter(
       (p) => !p.isAvailable || p.stock === 0
     ).length;
+    const lowStockProducts = products.filter(
+      (p) => p.isAvailable && p.stock > 0 && p.stock < 5
+    ).length;
 
     return {
       totalProducts,
       availableProducts,
       outOfStockProducts,
+      lowStockProducts,
     };
   }, [products]);
 
@@ -144,11 +157,16 @@ const Products = () => {
   if (loading) {
     return (
       <div className="min-h-screen from-emerald-50 via-white to-slate-100 pb-24">
-        <div className="max-w-7xl mx-auto p-6">
-          <div className="mb-8">
-            <div className="h-10 bg-gray-200 rounded-lg w-1/3 mb-2 animate-pulse" />
-            <div className="h-5 bg-gray-100 rounded-lg w-1/2 animate-pulse" />
-          </div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <DashboardHeader
+            shop={shop}
+            isOpen={shop?.isOpen}
+            hideStatusCard
+            title="Products"
+            subtitle="Loading your inventory..."
+            searchValue={search}
+            onSearchChange={setSearch}
+          />
           <LoadingSkeletons count={6} />
         </div>
       </div>
@@ -159,16 +177,16 @@ const Products = () => {
   if (products.length === 0) {
     return (
       <div className="min-h-screen from-emerald-50 via-white to-slate-100 pb-24">
-        <div className="max-w-7xl mx-auto p-6">
-          {/* Header */}
-          <div className="mb-12">
-            <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-2">
-              My Products
-            </h1>
-            <p className="text-lg text-gray-600">
-              Manage your products, inventory and availability
-            </p>
-          </div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <DashboardHeader
+            shop={shop}
+            isOpen={shop?.isOpen}
+            hideStatusCard
+            title="Products"
+            subtitle="Manage your inventory and catalog"
+            searchValue={search}
+            onSearchChange={setSearch}
+          />
 
           {/* Empty State */}
           <div className="bg-white rounded-3xl shadow-md p-12 md:p-16 text-center max-w-md mx-auto">
@@ -202,70 +220,35 @@ const Products = () => {
 
   // Main page
   return (
-    <div className="min-h-screen bg-gray-100 from-emerald-50 via-white to-slate-100 pb-24">
-      <div className="max-w-7xl mx-auto p-6">
-        {/* Page Header */}
-        <div className="mb-10">
-          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-2">
-            My Products
-          </h1>
-          <p className="text-lg text-gray-600">
-            Manage your products, inventory and availability
-          </p>
-        </div>
+    <div className="min-h-screen bg-slate-50 pb-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        <DashboardHeader
+          shop={shop}
+          isOpen={shop?.isOpen}
+          hideStatusCard
+          title="Products"
+          subtitle="Manage your inventory and catalog"
+          searchValue={search}
+          onSearchChange={setSearch}
+        />
 
         {/* Summary Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          {/* Total Products */}
-          <div className="bg-white rounded-2xl shadow-md p-6 hover:shadow-lg transition-shadow">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600 mb-1">
-                  Total Products
-                </p>
-                <p className="text-3xl font-bold text-gray-900">
-                  {stats.totalProducts}
-                </p>
+        <div className="grid grid-cols-2 gap-3 mb-5 lg:grid-cols-4">
+          {[
+            { label: "Total Products", value: stats.totalProducts, note: "Total products", icon: Package, iconClass: "text-sky-600", valueClass: "text-slate-900" },
+            { label: "Available", value: stats.availableProducts, note: "Ready to sell", icon: CheckCircle, iconClass: "text-emerald-600", valueClass: "text-slate-900" },
+            { label: "Out of Stock", value: stats.outOfStockProducts, note: "Requires attention", icon: AlertCircle, iconClass: "text-rose-600", valueClass: "text-slate-900" },
+            { label: "Low Stock", value: stats.lowStockProducts, note: "Below 5 units", icon: ShoppingBag, iconClass: "text-amber-600", valueClass: "text-slate-900" },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl border border-slate-200/70 bg-white px-4 py-4 shadow-sm">
+              <div className="flex items-start justify-between">
+                <p className="text-xs font-medium text-slate-500">{item.label}</p>
+                <item.icon size={16} className={item.iconClass} />
               </div>
-              <div className="w-14 h-14 bg-blue-100 rounded-full flex items-center justify-center">
-                <Package size={28} className="text-blue-600" />
-              </div>
+              <p className={`mt-2 text-2xl font-black ${item.valueClass}`}>{item.value}</p>
+              <p className="mt-1 text-[11px] text-slate-400">{item.note}</p>
             </div>
-          </div>
-
-          {/* Available Products */}
-          <div className="bg-white rounded-2xl shadow-md p-6 hover:shadow-lg transition-shadow">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600 mb-1">
-                  Available
-                </p>
-                <p className="text-3xl font-bold text-emerald-600">
-                  {stats.availableProducts}
-                </p>
-              </div>
-              <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center">
-                <CheckCircle size={28} className="text-emerald-600" />
-              </div>
-            </div>
-          </div>
-
-          {/* Out of Stock */}
-          <div className="bg-white rounded-2xl shadow-md p-6 hover:shadow-lg transition-shadow">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600 mb-1">
-                  Out of Stock
-                </p>
-                <p className="text-3xl font-bold text-red-600">
-                  {stats.outOfStockProducts}
-                </p>
-              </div>
-              <div className="w-14 h-14 bg-red-100 rounded-full flex items-center justify-center">
-                <AlertCircle size={28} className="text-red-600" />
-              </div>
-            </div>
-          </div>
+          ))}
         </div>
 
         {/* Search and Filter Toolbar */}
@@ -302,8 +285,8 @@ const Products = () => {
           </div>
         ) : (
           <>
-            {/* Product Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            {/* Mobile cards */}
+            <div className="grid grid-cols-1 gap-4 md:hidden">
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product._id}
@@ -312,6 +295,93 @@ const Products = () => {
                   onToggleStatus={handleToggleStatus}
                 />
               ))}
+            </div>
+
+            {/* Desktop inventory table */}
+            <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:block">
+              <div className="grid grid-cols-[minmax(220px,1.7fr)_minmax(100px,0.8fr)_minmax(110px,0.8fr)_70px_90px_90px_86px] items-center gap-3 border-b border-slate-200 px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <span>Product</span>
+                <span>ID</span>
+                <span>Last updated</span>
+                <span>Stock</span>
+                <span>Available</span>
+                <span>Status</span>
+                <span className="text-right">Action</span>
+              </div>
+
+              {filteredProducts.map((product) => {
+                const outOfStock = !product.isAvailable || Number(product.stock) === 0;
+                const lowStock = Number(product.stock) > 0 && Number(product.stock) < 5;
+                const statusLabel = outOfStock ? "Out of Stock" : lowStock ? "Low Stock" : "Available";
+                const statusClass = outOfStock
+                  ? "bg-rose-50 text-rose-700"
+                  : lowStock
+                    ? "bg-amber-50 text-amber-700"
+                    : "bg-emerald-50 text-emerald-700";
+
+                return (
+                  <div
+                    key={product._id}
+                    className="grid grid-cols-[minmax(220px,1.7fr)_minmax(100px,0.8fr)_minmax(110px,0.8fr)_70px_90px_90px_86px] items-center gap-3 border-b border-slate-100 px-4 py-3 text-sm last:border-b-0 hover:bg-slate-50/70"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        className="h-12 w-12 rounded-lg object-cover ring-1 ring-slate-200"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-slate-800">{product.name}</p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">{product.category || "Uncategorized"}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs text-slate-500">#{String(product._id).slice(-6).toUpperCase()}</span>
+                    <span className="text-xs text-slate-500">
+                      {product.updatedAt
+                        ? new Date(product.updatedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                        : "-"}
+                    </span>
+                    <span className="font-semibold text-slate-700">{product.stock ?? 0}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await toggleMenuStatus(product._id);
+                          handleToggleStatus(product._id);
+                          toast.success(`Product marked as ${product.isAvailable ? "unavailable" : "available"}`);
+                        } catch (error) {
+                          toast.error(error?.response?.data?.message || "Failed to update product status");
+                        }
+                      }}
+                      className={`relative h-5 w-9 rounded-full transition ${product.isAvailable ? "bg-emerald-500" : "bg-slate-300"}`}
+                      aria-label={product.isAvailable ? "Mark unavailable" : "Mark available"}
+                    >
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${product.isAvailable ? "left-[18px]" : "left-0.5"}`} />
+                    </button>
+                    <span className={`w-fit rounded-full px-2 py-1 text-[10px] font-bold ${statusClass}`}>
+                      {statusLabel}
+                    </span>
+                    <div className="flex justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/seller/edit-product/${product._id}`)}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                        aria-label={`Edit ${product.name}`}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteClick(product._id, product.name)}
+                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                        aria-label={`Delete ${product.name}`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Results count */}

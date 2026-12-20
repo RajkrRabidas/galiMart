@@ -2,18 +2,34 @@ import { Bell, ChevronDown, MapPin, ShoppingCart } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useAuth } from "../../context/AuthContext";
+import { useEffect, useState } from "react";
 
 const HomeHeader = () => {
 
   const {city} = useAuth();
   const currLocation = useLocation();
+  const [compactHeader, setCompactHeader] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => setCompactHeader(window.scrollY > 120);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   return (
     <motion.header
     initial={{ opacity: 0, y: -20 }}
-    animate={{ opacity: 1, y: 0 }}
+    animate={{
+      opacity: 1,
+      y: 0,
+      borderBottomLeftRadius: compactHeader ? 24 : 42,
+      borderBottomRightRadius: compactHeader ? 24 : 42,
+    }}
     transition={{ duration: 0.35 }}
-    className="relative overflow-hidden rounded-b-[42px] bg-linear-to-br from-emerald-700 via-emerald-600 to-teal-500 px-5 pb-24 pt-6 text-white shadow-[0_28px_70px_rgba(15,23,42,0.18)] sm:px-8"
+    className={`relative overflow-hidden bg-linear-to-br from-emerald-700 via-emerald-600 to-teal-500 px-5 text-white shadow-[0_28px_70px_rgba(15,23,42,0.18)] transition-all duration-300 sm:px-8 ${
+      compactHeader ? "sticky top-0 z-40 pb-4 pt-3" : "pb-24 pt-6"
+    }`}
   >
     <div className="absolute right-0 top-0 h-56 w-56 -translate-y-1/2 translate-x-1/3 rounded-full bg-white/10 blur-3xl" />
     <div className="absolute left-0 top-20 h-40 w-40 -translate-x-1/3 rounded-full bg-white/10 blur-3xl" />

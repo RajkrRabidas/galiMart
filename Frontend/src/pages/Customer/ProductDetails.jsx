@@ -132,7 +132,7 @@ const ProductDetails = () => {
         {/* Desktop: 2-Column Layout */}
         <div className="grid md:grid-cols-2 gap-12 mb-16">
           {/* Left: Product Image Gallery */}
-          <ProductImage image={product.image} productName={product.name} />
+          <ProductImage image={product.image} productName={product.name} productId={id} />
 
           {/* Right: Product Information */}
           <ProductInfo product={product} discountPercent={discountPercent} />

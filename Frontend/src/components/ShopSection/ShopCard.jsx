@@ -8,6 +8,7 @@ const ShopCard = ({ shop }) => {
 
   return (
     <motion.article
+      layoutId={`shop-card-${shop._id}`}
       onClick={() => navigate(`/shop/${shop._id}`)}
       whileHover={{ y: -3 }}
       whileTap={{ scale: 0.97 }}

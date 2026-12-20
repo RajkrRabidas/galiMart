@@ -7,7 +7,7 @@ const SearchBar = () => {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.15, duration: 0.4 }}
-      className="relative z-10 -mt-12 px-1"
+      className="search-expand relative z-10 -mt-12 px-1"
     >
       <div className="rounded-4xl border border-slate-200/80 bg-white/95 p-4 shadow-[0_20px_50px_rgba(15,23,42,0.08)] backdrop-blur-sm">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

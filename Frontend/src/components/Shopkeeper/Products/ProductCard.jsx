@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { toggleMenuStatus } from "../../../api/menuApi";
+import { motion } from "framer-motion";
 
 const ProductCard = ({ product, onDelete, onToggleStatus }) => {
   const navigate = useNavigate();
@@ -31,13 +32,18 @@ const ProductCard = ({ product, onDelete, onToggleStatus }) => {
 
 
   return (
-    <div className="bg-white rounded-2xl shadow-md hover:shadow-xl transition-shadow duration-200 overflow-hidden group h-full flex flex-col">
+    <motion.div
+      layoutId={`seller-product-card-${product._id}`}
+      whileHover={{ y: -4 }}
+      transition={{ type: "spring", stiffness: 360, damping: 24 }}
+      className="bg-white rounded-2xl shadow-md hover:shadow-xl transition-shadow duration-200 overflow-hidden group h-full flex flex-col"
+    >
       {/* Image Container */}
       <div className="relative overflow-hidden bg-gray-100 h-48">
         <img
           src={product.image}
           alt={product.name}
-          className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${isOutOfStock.isOpen ? "grayscale-100" : ""}`}
+          className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${isOutOfStock ? "grayscale-100" : ""}`}
           onError={(e) => {
             e.target.src =
               "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect fill='%23e5e7eb' width='400' height='300'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui' font-size='24' fill='%239ca3af'%3ENo Image%3C/text%3E%3C/svg%3E";
@@ -141,7 +147,7 @@ const ProductCard = ({ product, onDelete, onToggleStatus }) => {
           </button>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 };
 

@@ -13,6 +13,7 @@ import OrderStatusBadge from "../../components/Orders/OrderStatusBadge";
 import { fetchOrderDetails } from "../../api/orderApi";
 import { useSocket } from "../../context/SocketContext";
 import RiderOrderMap from "../Delivery/RiderOrderMap";
+import { motion } from "framer-motion";
 
 const statusLabels = {
   placed: "Processing",
@@ -102,7 +103,10 @@ const OrderDetails = () => {
           Back to orders
         </button>
 
-        <div className="mb-5 flex items-start justify-between gap-4">
+        <motion.div
+          layoutId={`order-card-${orderId}`}
+          className="reveal-mask mb-5 flex items-start justify-between gap-4"
+        >
           <div>
             <p className="text-sm font-medium text-slate-500">Order details</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
@@ -113,7 +117,7 @@ const OrderDetails = () => {
             </p>
           </div>
           <OrderStatusBadge status={status} />
-        </div>
+        </motion.div>
 
         <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-4 flex items-center gap-2">

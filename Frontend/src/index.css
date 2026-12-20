@@ -135,4 +135,71 @@ html.dark textarea::placeholder {
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+
+  .progress-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    transition: transform 180ms ease, opacity 180ms ease, filter 180ms ease;
+  }
+
+  .progress-button:not(:disabled):active {
+    transform: scale(0.96);
+  }
+
+  .progress-button.is-progressing {
+    cursor: wait;
+  }
+
+  .skeleton-handoff {
+    animation: skeletonPulse 1.25s ease-in-out infinite, skeletonFadeIn 180ms ease-out both;
+  }
+
+  .search-expand {
+    transition: width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-radius 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 280ms ease,
+      transform 280ms ease;
+  }
+
+  .search-expand:focus-within {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 45px rgba(16, 185, 129, 0.14);
+  }
+
+  .toggle-squash {
+    transform-origin: center;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms ease;
+  }
+
+  .toggle-squash:active {
+    transform: scaleX(0.92) scaleY(1.08);
+  }
+
+  .reveal-mask {
+    clip-path: inset(0 100% 0 0);
+    animation: revealWithMask 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .reveal-mask-delay {
+    clip-path: inset(0 100% 0 0);
+    animation: revealWithMask 620ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+  }
+
+  @keyframes skeletonPulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+
+  @keyframes skeletonFadeIn {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+  }
+
+  @keyframes revealWithMask {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+  }
 }

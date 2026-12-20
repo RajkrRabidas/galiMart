@@ -5,6 +5,7 @@ import {
   ShoppingCart,
   User,
 } from "lucide-react";
+import { motion } from "framer-motion";
 
 const BottomNavbar = () => {
 
@@ -49,22 +50,28 @@ const BottomNavbar = () => {
           <NavLink
             key={item.name}
             to={item.path}
-            className={({ isActive }) =>
-              `flex flex-col items-center transition ${
-                isActive
-                  ? "text-emerald-600"
-                  : "text-gray-500 hover:text-emerald-600"
-              }`
-            }
+            className="relative flex min-w-16 flex-col items-center px-3 py-2"
           >
-
-            <Icon size={22} />
-
-            <span className="text-xs mt-1">
-
-              {item.name}
-
-            </span>
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <motion.span
+                    layoutId="seller-bottom-nav-pill"
+                    className="absolute inset-0 rounded-2xl bg-emerald-50"
+                    transition={{ type: "spring", stiffness: 520, damping: 32 }}
+                  />
+                )}
+                <Icon
+                  size={22}
+                  className={`relative z-10 ${isActive ? "text-emerald-600" : "text-gray-500"}`}
+                />
+                <span
+                  className={`relative z-10 mt-1 text-xs ${isActive ? "text-emerald-600" : "text-gray-500"}`}
+                >
+                  {item.name}
+                </span>
+              </>
+            )}
 
           </NavLink>
 
