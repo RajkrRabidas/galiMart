@@ -80,8 +80,8 @@ const Home = () => {
       <div className="relative overflow-hidden pb-28">
         <HomeHeader />
 
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="-mt-12">
+        <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
+          <div className="-mt-8">
             <SearchBar />
           </div>
           <motion.main

@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+.customer-side {
+  --primary: #173B25;
+  --primary-hover: #245536;
+  --secondary: #F59E0B;
+  --accent: #E85D26;
+  --background: #FFF9ED;
+  --surface: #FFFFFF;
+  --surface-soft: #F1E9D9;
+  --text-primary: #26352A;
+  --text-secondary: #778276;
+  --border: #EAE4D8;
+  --success: #218653;
+  --warning: #F59E0B;
+  --error: #DC4545;
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--text-primary);
+}
+
 html {
   color-scheme: light;
 }
@@ -202,4 +221,164 @@ html.dark textarea::placeholder {
     from { clip-path: inset(0 100% 0 0); }
     to { clip-path: inset(0 0 0 0); }
   }
+}
+
+.customer-side .btn-primary,
+.customer-side .bg-emerald-500,
+.customer-side .bg-emerald-600,
+.customer-side .bg-emerald-700,
+.customer-side .bg-emerald-800,
+.customer-side .bg-green-500,
+.customer-side .bg-green-600,
+.customer-side .bg-green-700 {
+  background-color: var(--primary) !important;
+  color: #fff;
+}
+
+.customer-side .hover\:bg-emerald-500:hover,
+.customer-side .hover\:bg-emerald-600:hover,
+.customer-side .hover\:bg-emerald-700:hover,
+.customer-side .hover\:bg-green-700:hover {
+  background-color: var(--primary-hover) !important;
+}
+
+.customer-side .bg-emerald-50,
+.customer-side .bg-emerald-100,
+.customer-side .bg-green-50,
+.customer-side .bg-green-100 {
+  background-color: var(--surface-soft) !important;
+}
+
+.customer-side .text-emerald-500,
+.customer-side .text-emerald-600,
+.customer-side .text-emerald-700,
+.customer-side .text-emerald-800,
+.customer-side .text-green-600,
+.customer-side .text-green-700 {
+  color: var(--primary) !important;
+}
+
+.customer-side .border-emerald-100,
+.customer-side .border-emerald-200,
+.customer-side .border-emerald-300,
+.customer-side .border-emerald-400,
+.customer-side .border-emerald-500,
+.customer-side .border-green-200,
+.customer-side .border-green-300 {
+  border-color: var(--border) !important;
+}
+
+.customer-side .bg-amber-50,
+.customer-side .bg-amber-100,
+.customer-side .bg-yellow-50,
+.customer-side .bg-yellow-100,
+.customer-side .bg-orange-50,
+.customer-side .bg-orange-100 {
+  background-color: #FEF3C7 !important;
+}
+
+.customer-side .text-amber-600,
+.customer-side .text-amber-700,
+.customer-side .text-amber-800,
+.customer-side .text-yellow-700,
+.customer-side .text-orange-600 {
+  color: var(--warning) !important;
+}
+
+.customer-side .bg-red-50,
+.customer-side .bg-red-100,
+.customer-side .bg-rose-50,
+.customer-side .bg-rose-100 {
+  background-color: #FDECEC !important;
+}
+
+.customer-side .text-red-500,
+.customer-side .text-red-600,
+.customer-side .text-red-700,
+.customer-side .text-rose-600,
+.customer-side .text-rose-700 {
+  color: var(--error) !important;
+}
+
+.customer-side .bg-red-500,
+.customer-side .bg-red-600,
+.customer-side .bg-red-700,
+.customer-side .bg-rose-500,
+.customer-side .bg-rose-600 {
+  background-color: var(--error) !important;
+  color: #fff;
+}
+
+.customer-side .bg-white,
+.customer-side .min-h-screen {
+  background-color: var(--surface) !important;
+  color: var(--text-primary);
+}
+
+.customer-side [class~="bg-white/80"],
+.customer-side [class~="bg-white/90"],
+.customer-side [class~="bg-white/95"] {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+}
+
+.customer-side .bg-slate-50,
+.customer-side .bg-slate-100,
+.customer-side .bg-gray-50,
+.customer-side .bg-gray-100 {
+  background-color: var(--surface-soft) !important;
+}
+
+.customer-side .bg-slate-200,
+.customer-side .bg-gray-200 {
+  background-color: var(--border) !important;
+}
+
+.customer-side .text-slate-900,
+.customer-side .text-slate-800,
+.customer-side .text-gray-900,
+.customer-side .text-gray-800,
+.customer-side .text-black {
+  color: var(--text-primary) !important;
+}
+
+.customer-side .text-slate-700,
+.customer-side .text-slate-600,
+.customer-side .text-gray-700,
+.customer-side .text-gray-600 {
+  color: var(--text-secondary) !important;
+}
+
+.customer-side .text-slate-500,
+.customer-side .text-slate-400,
+.customer-side .text-gray-500,
+.customer-side .text-gray-400 {
+  color: var(--text-secondary) !important;
+}
+
+.customer-side .border-slate-100,
+.customer-side .border-slate-200,
+.customer-side .border-slate-300,
+.customer-side .border-gray-100,
+.customer-side .border-gray-200,
+.customer-side .border-gray-300 {
+  border-color: var(--border) !important;
+}
+
+.customer-side .customer-header {
+  background: linear-gradient(135deg, var(--primary), var(--primary-hover)) !important;
+  color: #fff;
+}
+
+.customer-side .customer-header [class*="bg-white/"] {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.customer-side .customer-header [class*="text-emerald"] {
+  color: #F1E9D9 !important;
+}
+
+.customer-side input,
+.customer-side textarea,
+.customer-side select {
+  accent-color: var(--primary);
 }
