@@ -603,7 +603,7 @@ const CategoryShops = () => {
         )}
 
         {shopsToRender.length > 0 && (
-          <section className="mt-8">
+          <section className="mt-8 pb-[6rem] sm:pb-[4rem]">
             <div className="mb-3">
               <h2 className="text-lg font-black">Nearby {selectedCategory.title} stores</h2>
               <p className="text-xs text-[#778276]">Shop more from stores around you</p>

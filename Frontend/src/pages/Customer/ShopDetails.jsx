@@ -407,7 +407,7 @@ const Storefront = ({ id }) => {
           />
         )}
         <div className="absolute inset-0 rounded-b-[30px] bg-gradient-to-b from-black/50 via-black/10 to-black/65" />
-        <div className="relative mx-auto flex h-full max-w-[1200px] flex-col justify-between px-4 pb-5 pt-4 sm:px-6 sm:pb-7 sm:pt-5">
+        <div className="relative mx-auto flex h-full max-w-[1200px] flex-col justify-between px-4 pb-9 pt-4 sm:px-6 sm:pt-5">
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
@@ -691,7 +691,7 @@ const Storefront = ({ id }) => {
         )}
 
         <section className="mt-6 scroll-mt-14">
-          <div className="rounded-[22px] border border-[#EAE4D8] bg-white p-4 shadow-sm sm:p-5">
+          {/* <div className="rounded-[22px] border border-[#EAE4D8] bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <button
@@ -809,7 +809,7 @@ const Storefront = ({ id }) => {
                 </button>
               </div>
             )}
-          </div>
+          </div> */}
 
           {cartHasDifferentShop && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F3D0B7] bg-[#FFF3E8] px-4 py-3">
