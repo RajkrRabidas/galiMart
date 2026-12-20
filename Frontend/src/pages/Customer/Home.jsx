@@ -88,7 +88,7 @@ const Home = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.05 }}
-            className="space-y-8 py-6"
+            className="space-y-6 py-5"
           >
             <Banner />
             <CategorySection />

@@ -7,10 +7,12 @@ import {
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
+import { useState } from "react";
 
 const ProductCard = ({ product, shopId }) => {
   const navigate = useNavigate();
   const { addToCart, increaseQuantity, decreaseQuantity, cartItems, loading } = useCart();
+  const [isFavorite, setIsFavorite] = useState(false);
 
   const productId = product._id || product.id;
   const cartItem = cartItems.find((item) => {
@@ -23,6 +25,11 @@ const ProductCard = ({ product, shopId }) => {
     product.oldPrice && product.oldPrice > product.price
       ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
       : 0;
+  const organic =
+    product.isOrganic === true ||
+    product.organic === true ||
+    (Array.isArray(product.tags) && product.tags.some((tag) => String(tag).toLowerCase() === "organic"));
+  const unit = product.unit || product.measurementUnit || product.quantityUnit;
 
   const handleAddToCart = async (e) => {
     e.stopPropagation();
@@ -58,13 +65,13 @@ const ProductCard = ({ product, shopId }) => {
       whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 280, damping: 20 }}
       onClick={() => navigate(`/product/${productId}`)}
-      className="group cursor-pointer overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.06)] transition duration-300 hover:shadow-[0_24px_65px_rgba(15,23,42,0.14)]"
+      className="group cursor-pointer overflow-hidden rounded-[22px] border border-[#EAE4D8] bg-white shadow-[0_12px_30px_rgba(38,53,42,0.06)] transition duration-300 hover:shadow-[0_20px_45px_rgba(38,53,42,0.12)]"
     >
-      <div className="relative bg-slate-50">
+      <div className="relative m-2 overflow-hidden rounded-[17px] bg-[#F1E9D9]">
         <img
           src={product.image}
           alt={product.name}
-          className="h-52 w-full object-cover p-3 transition duration-500 group-hover:scale-105"
+          className="h-36 w-full object-cover transition duration-500 group-hover:scale-105 sm:h-44"
         />
 
         {product.isAvailable === false && (
@@ -81,12 +88,21 @@ const ProductCard = ({ product, shopId }) => {
           </div>
         )}
 
+        {organic && (
+          <span className="absolute left-3 top-3 inline-flex rounded-full bg-[#EDF4DF] px-2.5 py-1 text-[10px] font-bold text-[#173B25] shadow-sm">
+            Organic
+          </span>
+        )}
+
         <button
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsFavorite((current) => !current);
+          }}
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white shadow-md transition duration-200 hover:bg-red-50 cursor-pointer"
-          aria-label="Add to wishlist"
+          aria-label={isFavorite ? "Remove from wishlist" : "Add to wishlist"}
         >
-          <Heart size={18} className="text-slate-500" />
+          <Heart size={18} className={isFavorite ? "fill-[#E85D26] text-[#E85D26]" : "text-slate-500"} />
         </button>
       </div>
 
@@ -102,9 +118,10 @@ const ProductCard = ({ product, shopId }) => {
           <span className="text-xs text-slate-400">1.2k reviews</span>
         </div>
 
-        <div className="mt-4 flex items-end justify-between gap-3">
+        <div className="mt-4 flex items-end justify-between gap-2">
           <div>
-            <p className="text-2xl font-black text-slate-900">₹{product.price}</p>
+            <p className="text-xl font-black text-slate-900 sm:text-2xl">₹{product.price}</p>
+            <p className="text-[11px] text-slate-500">{unit ? `per ${unit}` : "per item"}</p>
             {product.oldPrice && product.oldPrice > product.price && (
               <p className="text-xs text-slate-400 line-through">₹{product.oldPrice}</p>
             )}
