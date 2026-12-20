@@ -227,6 +227,10 @@ html.dark textarea::placeholder {
   padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
 
+.storefront-page {
+  padding-bottom: calc(9rem + env(safe-area-inset-bottom, 0px));
+}
+
 .customer-side .btn-primary,
 .customer-side .bg-emerald-500,
 .customer-side .bg-emerald-600,

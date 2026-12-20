@@ -52,10 +52,10 @@ const BottomNavbar = () => {
         className="
           bg-white/90
           backdrop-blur-2xl
-          rounded-2xl
+          rounded-[22px]
           shadow-[0_12px_30px_rgba(15,23,42,0.14)]
           border
-          border-white/60
+          border-[#EAE4D8]
           px-2
           py-1.5
           flex
@@ -89,7 +89,7 @@ const BottomNavbar = () => {
           absolute
           inset-0
           rounded-xl
-          bg-emerald-600
+          bg-[#173B25]
         "
       />
     )}
@@ -107,7 +107,7 @@ const BottomNavbar = () => {
       <div className="relative">
         <Icon size={22} />
         {item.name === "Cart" && cartCount > 0 && (
-          <span className="absolute -right-2 -top-2 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-bold text-white shadow-sm">
+          <span className="absolute -right-2 -top-2 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#E85D26] px-1 text-[10px] font-bold text-white shadow-sm">
             {cartCount > 9 ? "9+" : cartCount}
           </span>
         )}

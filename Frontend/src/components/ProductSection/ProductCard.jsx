@@ -15,6 +15,7 @@ const ProductCard = ({ product, shopId }) => {
   const [isFavorite, setIsFavorite] = useState(false);
 
   const productId = product._id || product.id;
+  const actualShopId = shopId || product.shopId?._id || product.shopId;
   const cartItem = cartItems.find((item) => {
     const itemId = item?.itemId?._id || item?.itemId?.id || item?.itemId || item?._id || item?.id;
     return itemId === productId;
@@ -30,6 +31,13 @@ const ProductCard = ({ product, shopId }) => {
     product.organic === true ||
     (Array.isArray(product.tags) && product.tags.some((tag) => String(tag).toLowerCase() === "organic"));
   const unit = product.unit || product.measurementUnit || product.quantityUnit;
+
+  const openProductDetails = () => {
+    const query = actualShopId ? `?shopId=${actualShopId}` : "";
+    navigate(`/product/${productId}${query}`, {
+      state: actualShopId ? { product, shopId: actualShopId } : undefined,
+    });
+  };
 
   const handleAddToCart = async (e) => {
     e.stopPropagation();
@@ -64,7 +72,7 @@ const ProductCard = ({ product, shopId }) => {
       whileHover={{ y: -8, scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       transition={{ type: "spring", stiffness: 280, damping: 20 }}
-      onClick={() => navigate(`/product/${productId}`)}
+      onClick={openProductDetails}
       className="group cursor-pointer overflow-hidden rounded-[22px] border border-[#EAE4D8] bg-white shadow-[0_12px_30px_rgba(38,53,42,0.06)] transition duration-300 hover:shadow-[0_20px_45px_rgba(38,53,42,0.12)]"
     >
       <div className="relative m-2 overflow-hidden rounded-[17px] bg-[#F1E9D9]">

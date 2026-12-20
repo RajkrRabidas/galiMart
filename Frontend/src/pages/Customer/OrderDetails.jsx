@@ -5,6 +5,7 @@ import {
   Clock3,
   MapPin,
   Phone,
+  ShoppingCart,
   Store,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -90,50 +91,70 @@ const OrderDetails = () => {
   const status = formatStatus(order.status || order.orderStatus);
   const address = order.deliveryAddress || {};
   const items = order.items || [];
+  const shopLocation = order.pickupAddress;
 
   return (
-    <div className="min-h-screen bg-linear-to-b from-emerald-50 via-white to-slate-100">
-      <main className="mx-auto max-w-3xl px-4 pb-28 pt-5 sm:px-6">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition hover:text-emerald-700"
-        >
-          <ArrowLeft size={18} />
-          Back to orders
-        </button>
+    <div className="min-h-screen bg-[#FFF9ED] text-[#26352A]">
+      <main className="mx-auto max-w-3xl px-4 pb-32 pt-5 sm:px-6 sm:pt-8">
+        <header className="mb-6 flex items-center gap-3 rounded-[24px] bg-[#F8F1E3] p-4 sm:p-5">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="Back to orders"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#EEE4D2] text-[#173B25] transition hover:bg-[#E5D9C3]"
+          >
+            <ArrowLeft size={20} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-[#778276]">Order details</p>
+            <h1 className="truncate text-xl font-black text-[#173B25] sm:text-2xl">
+              Order #{String(orderId).slice(-6)}
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/cart")}
+            aria-label="Open shopping cart"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/80 text-[#173B25] transition hover:bg-white"
+          >
+            <ShoppingCart size={20} />
+          </button>
+        </header>
 
         <motion.div
           layoutId={`order-card-${orderId}`}
-          className="reveal-mask mb-5 flex items-start justify-between gap-4"
+          className="reveal-mask mb-5 flex items-start justify-between gap-4 rounded-[24px] border border-[#EAE4D8] bg-white p-5 shadow-[0_8px_24px_rgba(38,53,42,0.05)] sm:p-6"
         >
           <div>
-            <p className="text-sm font-medium text-slate-500">Order details</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Order #{String(orderId).slice(-6)}
-            </h1>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="text-sm font-semibold text-[#778276]">{order.shopName || "Store"}</p>
+            <p className="mt-1 text-xs text-[#778276]">
               Placed {formatDate(order.createdAt)}
             </p>
           </div>
           <OrderStatusBadge status={status} />
         </motion.div>
 
-        <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+        <section className="rounded-[24px] border border-[#EAE4D8] bg-white p-5 shadow-[0_8px_24px_rgba(38,53,42,0.05)] sm:p-6">
           <div className="mb-4 flex items-center gap-2">
-            <Store size={18} className="text-emerald-600" />
-            <h2 className="font-semibold text-slate-900">
+            <Store size={18} className="text-[#218653]" />
+            <h2 className="font-bold text-[#26352A]">
               {order.shopName || "Gali Mart"}
             </h2>
           </div>
-          <div className="divide-y divide-slate-100">
+          {shopLocation && (
+            <p className="mb-3 flex items-start gap-1.5 text-sm text-[#778276]">
+              <MapPin size={15} className="mt-0.5 shrink-0" />
+              {shopLocation}
+            </p>
+          )}
+          <div className="divide-y divide-[#EEE8DC]">
             {items.map((item, index) => (
               <div
                 className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0"
                 key={`${item.itemId || item.name}-${index}`}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F6F2E9]">
                     {item.image ? (
                       <img
                         src={item.image}
@@ -141,19 +162,19 @@ const OrderDetails = () => {
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <span className="text-xs text-slate-400">Item</span>
+                      <span className="text-xs text-[#778276]">Item</span>
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-800">
+                    <p className="truncate font-semibold text-[#26352A]">
                       {item.name || "Item"}
                     </p>
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-[#778276]">
                       Qty {item.quantity || 0} · {formatCurrency(item.price)}
                     </p>
                   </div>
                 </div>
-                <p className="shrink-0 font-semibold text-slate-800">
+                <p className="shrink-0 font-bold text-[#26352A]">
                   {formatCurrency(item.total ?? item.price * item.quantity)}
                 </p>
               </div>
@@ -161,38 +182,38 @@ const OrderDetails = () => {
           </div>
         </section>
 
-        <section className="mt-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+        <section className="mt-4 rounded-[24px] border border-[#EAE4D8] bg-white p-5 shadow-[0_8px_24px_rgba(38,53,42,0.05)] sm:p-6">
           <div className="mb-4 flex items-center gap-2">
-            <MapPin size={18} className="text-emerald-600" />
-            <h2 className="font-semibold text-slate-900">Delivery address</h2>
+            <MapPin size={18} className="text-[#218653]" />
+            <h2 className="font-bold text-[#26352A]">Delivery address</h2>
           </div>
-          <p className="font-medium text-slate-800">{address?.fullName}</p>
-          <p className="text-sm leading-6 text-slate-600">
+          <p className="font-semibold text-[#26352A]">{address?.fullName}</p>
+          <p className="text-sm leading-6 text-[#778276]">
             {address?.formattedAddress || "Address unavailable"}
           </p>
           {address?.mobile && (
-            <p className="mt-2 inline-flex items-center gap-2 text-sm text-slate-500">
+            <p className="mt-2 inline-flex items-center gap-2 text-sm text-[#778276]">
               <Phone size={14} /> {address.mobile}
             </p>
           )}
         </section>
 
-        <section className="mt-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-          <h2 className="mb-4 font-semibold text-slate-900">Bill summary</h2>
-          <div className="space-y-3 text-sm text-slate-600">
+        <section className="mt-4 rounded-[24px] border border-[#EAE4D8] bg-white p-5 shadow-[0_8px_24px_rgba(38,53,42,0.05)] sm:p-6">
+          <h2 className="mb-4 font-bold text-[#26352A]">Bill summary</h2>
+          <div className="space-y-3 text-sm text-[#778276]">
             <BillRow label="Subtotal" value={order.subTotal} />
             <BillRow label="Delivery fee" value={order.deliveryFee} />
             <BillRow label="Platform fee" value={order.platformFee} />
-            <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-bold text-slate-900">
+            <div className="flex justify-between border-t border-[#EEE8DC] pt-3 text-base font-bold text-[#173B25]">
               <span>Total</span>
               <span>{formatCurrency(order.totalAmount)}</span>
             </div>
           </div>
-          <div className="mt-5 flex items-center gap-2 text-xs text-slate-500">
+          <div className="mt-5 flex items-center gap-2 text-xs text-[#778276]">
             {order.paymentMethod === "cod" && order.paymentStatus !== "paid" ? (
-              <Clock3 size={15} className="text-amber-600" />
+              <Clock3 size={15} className="text-[#E85D26]" />
             ) : (
-              <CheckCircle2 size={15} className="text-emerald-600" />
+              <CheckCircle2 size={15} className="text-[#218653]" />
             )}
             Payment:{" "}
             {order.paymentMethod === "razorpay"
@@ -207,7 +228,7 @@ const OrderDetails = () => {
           <button
             type="button"
             onClick={() => navigate(`/track-order/${orderId}`)}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#173B25] px-4 py-3 font-bold text-white shadow-sm transition hover:bg-[#245536]"
           >
             <Clock3 size={18} />
             Track order
@@ -215,10 +236,10 @@ const OrderDetails = () => {
         )}
 
         {(order.status === "rider_assigned" || order.status === "picked_up") && (
-          <section className="mt-4 rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
-            <div className="p-5 sm:p-6 border-b border-slate-100">
-              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-                <MapPin size={18} className="text-emerald-600" />
+          <section className="mt-4 overflow-hidden rounded-[24px] border border-[#EAE4D8] bg-white shadow-[0_8px_24px_rgba(38,53,42,0.05)]">
+            <div className="border-b border-[#EEE8DC] p-5 sm:p-6">
+              <h2 className="flex items-center gap-2 font-bold text-[#26352A]">
+                <MapPin size={18} className="text-[#218653]" />
                 Live Tracking
               </h2>
             </div>
@@ -234,13 +255,13 @@ const OrderDetails = () => {
 const BillRow = ({ label, value }) => (
   <div className="flex justify-between">
     <span>{label}</span>
-    <span className="font-medium text-slate-800">{formatCurrency(value)}</span>
+    <span className="font-semibold text-[#26352A]">{formatCurrency(value)}</span>
   </div>
 );
 
 const PageMessage = ({ message, isError = false }) => (
-  <div className="min-h-screen bg-slate-50 px-4 pt-24 text-center">
-    <p className={isError ? "text-red-500" : "text-slate-500"}>{message}</p>
+  <div className="min-h-screen bg-[#FFF9ED] px-4 pt-24 text-center">
+    <p className={isError ? "text-red-600" : "text-[#778276]"}>{message}</p>
   </div>
 );
 

@@ -30,26 +30,33 @@ export const CartProvider = ({ children }) => {
 
   const addToCart = async (product, quantity = 1) => {
     try {
-      setLoading(true);
       // Need shopId and itemId for backend
       const shopId = product.shopId || product.shop?._id;
       const itemId = product._id || product.id;
+      const quantityToAdd = Math.max(1, Math.floor(Number(quantity) || 1));
 
       if (!shopId || !itemId) {
         toast.error("Invalid product data");
-        return;
+        return false;
       }
 
-      const response = await addToCartApi(shopId, itemId);
-      
-      if (response.success) {
-        // Reload cart to sync with backend
-        await loadCart();
-        toast.success(response.message || "Added to Cart");
+      setLoading(true);
+      let response;
+      for (let count = 0; count < quantityToAdd; count += 1) {
+        response = await addToCartApi(shopId, itemId);
+        if (!response.success) {
+          toast.error(response.message || "Failed to add to cart");
+          return false;
+        }
       }
+
+      await loadCart();
+      toast.success(response.message || "Added to Cart");
+      return true;
     } catch (error) {
       console.error("Error adding to cart:", error?.response?.data?.message || error.message);
       toast.error(error?.response?.data?.message || "Failed to add to cart");
+      return false;
     } finally {
       setLoading(false);
     }

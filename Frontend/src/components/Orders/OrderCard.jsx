@@ -1,112 +1,193 @@
 import OrderStatusBadge from "./OrderStatusBadge";
 import { useNavigate } from "react-router-dom";
-import { Eye, MapPin, Zap } from "lucide-react";
+import { Check, MapPin, Package, RotateCcw, Store } from "lucide-react";
 import { motion } from "framer-motion";
+import { useCart } from "../../context/CartContext";
+
+const trackingSteps = ["Order placed", "Preparing", "On the way", "Delivered"];
+
+const getTrackingStep = (status) => {
+  switch (status?.toLowerCase()) {
+    case "cancelled":
+      return -1;
+    case "delivered":
+      return 3;
+    case "picked_up":
+    case "rider_assigned":
+      return 2;
+    case "accepted":
+    case "preparing":
+    case "ready_for_rider":
+      return 1;
+    default:
+      return 0;
+  }
+};
+
+const formatCurrency = (amount) =>
+  `₹${Number(amount || 0).toLocaleString("en-IN")}`;
 
 const OrderCard = ({ order }) => {
   const navigate = useNavigate();
-  const placeholderImage = "/placeholder-food.svg";
+  const { addToCart } = useCart();
   const firstItem = order.items?.[0];
-  const orderId = order._id || order.id;
+  const orderId = String(order._id || order.id || "");
   const status = order.status || order.orderStatus;
   const statusLabel = status
     ? status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
     : "Unknown";
-  const totalItems = (order.items || []).reduce((total, item) => total + (item.quantity || 0), 0);
-  const orderDate = order.createdAt ? new Date(order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "-";
+  const orderDate = order.createdAt
+    ? new Date(order.createdAt).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "-";
+  const shopName = order.shopName || order.shop?.name || "Store";
+  const shopImage = order.shopImage || order.shop?.image || order.shop?.logo;
+  const shopLocation =
+    order.pickupAddress ||
+    order.shop?.autoLocation?.formattedAddress ||
+    order.shop?.address;
+  const trackingStep = getTrackingStep(status);
+  const canReorder = Boolean(
+    order.shopId &&
+      order.items?.length &&
+      order.items.every((item) => item.itemId && Number(item.quantity) > 0),
+  );
+
+  const handleReorder = async () => {
+    for (const item of order.items) {
+      const added = await addToCart(
+        { _id: item.itemId, shopId: order.shopId },
+        item.quantity,
+      );
+      if (!added) return;
+    }
+
+    navigate("/cart");
+  };
 
   return (
     <motion.article
       layoutId={`order-card-${orderId}`}
-      className="reveal-mask group relative overflow-hidden rounded-2xl border border-slate-200/50 bg-gradient-to-br from-white via-white to-slate-50 transition duration-300 hover:-translate-y-1 hover:border-emerald-200/70 hover:shadow-lg sm:p-5 p-4"
+      className="reveal-mask rounded-[24px] border border-[#EAE4D8] bg-white p-4 shadow-[0_8px_24px_rgba(38,53,42,0.06)] sm:p-6"
     >
-      
-      {/* Status indicator bar */}
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r " />
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:gap-5">
-        {/* Product Image */}
-        <div className="relative flex-shrink-0">
-          <img
-            src={firstItem?.image || placeholderImage}
-            alt={firstItem?.name || "Ordered item"}
-            onError={(event) => {
-              if (event.currentTarget.src.endsWith(placeholderImage)) return;
-              event.currentTarget.src = placeholderImage;
-            }}
-            className="h-24 w-24 rounded-xl object-cover ring-2 ring-slate-100 transition group-hover:ring-emerald-200 sm:h-32 sm:w-32"
-          />
-          {status?.toLowerCase() === "delivered" && (
-            <div className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md">
-              <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-              </svg>
-            </div>
-          )}
-        </div>
-
-        {/* Order Details */}
-        <div className="min-w-0 flex-1">
-          <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="line-clamp-2 text-base font-bold text-slate-900 sm:text-lg">
-                {firstItem?.name || "Order items"}
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Order #{orderId.substring(0, 8).toUpperCase()}...
-              </p>
-            </div>
-            <OrderStatusBadge status={statusLabel} />
-          </div>
-
-          {/* Order Info Grid */}
-          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:gap-4 sm:text-sm">
-            <div className="rounded-lg bg-slate-50 p-2 sm:p-2.5">
-              <p className="text-slate-600">Ordered on</p>
-              <p className="font-semibold text-slate-900">{orderDate}</p>
-            </div>
-            <div className="rounded-lg bg-slate-50 p-2 sm:p-2.5">
-              <p className="text-slate-600">Items</p>
-              <p className="font-semibold text-slate-900">{totalItems} {totalItems === 1 ? "item" : "items"}</p>
-            </div>
-          </div>
-
-          {/* Price and More Items */}
-          <div className="mt-3 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-600">Order total</p>
-              <p className="text-lg font-bold text-emerald-600 sm:text-xl">
-                ₹{order.totalAmount ?? order.total ?? 0}
-              </p>
-            </div>
-            {order.items && order.items.length > 1 && (
-              <p className="text-xs font-medium text-slate-600">
-                +{order.items.length - 1} more item{order.items.length - 1 !== 1 ? "s" : ""}
-              </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#F1E9D9] text-[#173B25]">
+            {shopImage ? (
+              <img src={shopImage} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <Store size={23} strokeWidth={1.7} />
             )}
           </div>
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-extrabold text-[#26352A] sm:text-lg">
+              {shopName}
+            </h2>
+            <p className="mt-1 flex items-center gap-1 truncate text-xs text-[#778276]">
+              <MapPin size={13} className="shrink-0" />
+              {shopLocation || "Store location unavailable"}
+            </p>
+            <div className="mt-2">
+              <OrderStatusBadge status={statusLabel} />
+            </div>
+          </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex gap-2 pt-2 sm:w-auto sm:flex-col sm:justify-between sm:gap-3 sm:pt-0">
-          <button
-            onClick={() => navigate(`/orders/${orderId}`)}
-            className="group/btn inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-emerald-300 bg-gradient-to-b from-emerald-50 to-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 transition duration-200 hover:border-emerald-400 hover:from-emerald-100 hover:to-emerald-50 hover:shadow-md sm:flex-none sm:text-sm cursor-pointer"
-          >
-            <Eye size={16} />
-            Details
-          </button>
-
-          <button
-            onClick={() => navigate(`/track-order/${orderId}`)}
-            className="group/btn inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-b from-emerald-500 to-emerald-600 px-3 py-2.5 text-xs font-semibold text-white transition duration-200 hover:from-emerald-600 hover:to-emerald-700 hover:shadow-lg sm:flex-none sm:text-sm cursor-pointer"
-          >
-            <Zap size={16} />
-            Track
-          </button>
+        <div className="ml-auto text-right text-xs text-[#778276]">
+          <p>
+            Order <span className="font-bold text-[#26352A]">#{orderId.slice(-8).toUpperCase()}</span>
+          </p>
+          <p className="mt-1">{orderDate}</p>
         </div>
       </div>
 
+      <div className="mt-6 px-1 sm:px-3">
+        <div className="grid grid-cols-4">
+          {trackingSteps.map((step, index) => {
+            const isComplete = index < trackingStep || trackingStep === 3;
+            const isActive = index === trackingStep && trackingStep !== 3;
+
+            return (
+              <div className="relative flex flex-col items-center text-center" key={step}>
+                {index > 0 && (
+                  <span
+                    className={`absolute right-1/2 top-3 h-0.5 w-full ${
+                      index <= trackingStep ? "bg-[#218653]" : "bg-[#EAE4D8]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span
+                  className={`relative z-10 grid h-6 w-6 place-items-center rounded-full ${
+                    isComplete
+                      ? "bg-[#218653] text-white"
+                      : isActive
+                        ? "bg-[#E85D26] text-white"
+                        : "bg-[#EAE4D8] text-[#778276]"
+                  }`}
+                >
+                  {isComplete ? <Check size={14} /> : <span className="h-2 w-2 rounded-full bg-current" />}
+                </span>
+                <span className="mt-2 text-[10px] font-semibold leading-4 text-[#778276] sm:text-xs">
+                  {step}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="my-5 border-t border-[#EEE8DC]" />
+
+      <div className="flex items-center gap-3">
+        <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#F6F2E9] text-[#778276]">
+          {firstItem?.image ? (
+            <img
+              src={firstItem.image}
+              alt={firstItem.name || "Ordered product"}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <Package size={23} />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-[#26352A]">
+            {firstItem?.name || "Order items"}
+          </p>
+          <p className="mt-1 text-xs text-[#778276]">
+            Qty {firstItem?.quantity || 0}
+            {order.items?.length > 1
+              ? ` · +${order.items.length - 1} more item${order.items.length === 2 ? "" : "s"}`
+              : ""}
+          </p>
+        </div>
+        <p className="shrink-0 text-base font-extrabold text-[#173B25]">
+          {formatCurrency(order.totalAmount ?? order.total)}
+        </p>
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => navigate(`/orders/${orderId}`)}
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#173B25] bg-[#FFFDF8] px-3 text-sm font-bold text-[#173B25] transition hover:bg-[#F3F7F1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173B25]"
+        >
+          View Details
+        </button>
+        <button
+          type="button"
+          onClick={handleReorder}
+          disabled={!canReorder}
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#173B25] px-3 text-sm font-bold text-white transition hover:bg-[#245536] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173B25]"
+        >
+          <RotateCcw size={16} />
+          Reorder
+        </button>
+      </div>
     </motion.article>
   );
 };
