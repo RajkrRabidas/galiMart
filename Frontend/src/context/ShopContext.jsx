@@ -10,7 +10,8 @@ const ShopContext = createContext();
 export const ShopProvider = ({ children }) => {
 
   const [shops, setShops] = useState([]);
-const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
 
   // -----------------------------
@@ -29,12 +30,14 @@ const [loading, setLoading] = useState(false);
 const fetchNearbyShops = useCallback(async (params) => {
   try {
     setLoading(true);
+    setError(null);
     const data = await getNearbyShops(params);
     setShops(data.shop ?? []);
   } catch (error) {
     if (![401, 403].includes(error.response?.status)) {
       console.error("Fetch Nearby Shops Error:", error);
     }
+    setError(error);
     setShops([]);
   } finally {
     setLoading(false);
@@ -181,6 +184,7 @@ const fetchNearbyShops = useCallback(async (params) => {
       value={{
     shops,
     loading,
+    error,
     fetchNearbyShops,
     createShop,
     addProduct,

@@ -39,13 +39,14 @@ const BottomNavbar = () => {
     <div
       className="
         fixed
-        bottom-5
+        bottom-3
         left-1/2
         -translate-x-1/2
         w-[94%]
         max-w-md
         z-50
       "
+      style={{ bottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}
     >
       <div
         className="

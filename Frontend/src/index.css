@@ -223,6 +223,10 @@ html.dark textarea::placeholder {
   }
 }
 
+.customer-listing-safe-bottom {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+
 .customer-side .btn-primary,
 .customer-side .bg-emerald-500,
 .customer-side .bg-emerald-600,
