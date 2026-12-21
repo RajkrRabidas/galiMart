@@ -22,6 +22,16 @@ const userSchema = new mongoose.Schema(
       trim: true,
       set: normalizePhone,
     },
+    fullName: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+    },
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+    },
     role: {
       type: String,
       enum: Object.values(ROLES),

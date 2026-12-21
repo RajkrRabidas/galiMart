@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const sanitize = require("mongo-sanitize");
 const bcrypt = require("bcryptjs");
 const axios = require("axios");
-const { registerSchema, loginSchema, completeProfileSchema } = require("../config/zod");
+const { registerSchema, loginSchema, completeProfileSchema, profileSchema } = require("../config/zod");
 const { redisClient } = require("../services/redis");
 const ROLES = require("../constants/roles");
 const {
@@ -546,16 +546,77 @@ const myProfile = async (req, res) => {
   try {
     const userId = req.user._id;
     const user = await userModel.findById(userId).select("-password");
-    const userDetails = await userDetailsModel.findOne({ userId });
+    const userDetails = await userDetailsModel.findOne({ userId }).sort({ isDefault: -1, createdAt: 1 });
 
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    return res.status(200).json({ message: "Profile retrieved successfully.", user, userDetails });
+    const userData = user.toObject();
+    const userDetailsData = userDetails?.toObject() || null;
+    if (userData.fullName === undefined && userDetailsData?.fullName) {
+      userData.fullName = userDetailsData.fullName;
+    }
+    if (userData.email === undefined && userDetailsData?.email) {
+      userData.email = userDetailsData.email;
+    }
+    if (userDetailsData) {
+      if (userData.fullName !== undefined) {
+        userDetailsData.fullName = userData.fullName;
+      }
+      if (userData.email !== undefined) {
+        userDetailsData.email = userData.email;
+      }
+    }
+
+    return res.status(200).json({
+      message: "Profile retrieved successfully.",
+      user: userData,
+      userDetails: userDetailsData,
+    });
   } catch (error) {
     console.error("My profile error:", error);
     return res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+const updateProfile = async (req, res) => {
+  const validation = profileSchema.safeParse(sanitize(req.body || {}));
+  if (!validation.success) {
+    const issues = validation.error.issues || [];
+    return res.status(400).json({
+      message: issues[0]?.message || "Please check your profile details.",
+      errors: issues.map((issue) => ({
+        field: issue.path.join("."),
+        message: issue.message,
+      })),
+    });
+  }
+
+  try {
+    const { fullName, email } = validation.data;
+    const update = { $set: { fullName } };
+    if (email) {
+      update.$set.email = email.toLowerCase();
+    } else {
+      update.$set.email = null;
+    }
+
+    const user = await userModel
+      .findByIdAndUpdate(req.user._id, update, { new: true, runValidators: true })
+      .select("-password");
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    return res.status(200).json({ message: "Profile updated successfully.", user });
+  } catch (error) {
+    console.error("Update profile error:", error);
+    if (error?.code === 11000) {
+      return res.status(409).json({ message: "That email address is already associated with another account." });
+    }
+    return res.status(500).json({ message: "Unable to update your profile right now." });
   }
 };
 
@@ -612,6 +673,7 @@ module.exports = {
   verifyLoginOtp,
   resendOtp,
   myProfile,
+  updateProfile,
   refreshToken,
   logoutUser,
 };

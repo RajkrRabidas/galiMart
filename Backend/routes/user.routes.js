@@ -6,6 +6,7 @@ const {
   verifyLoginOtp,
   resendOtp,
   myProfile,
+  updateProfile,
   refreshToken,
   logoutUser,
 } = require("../controllers/user.controller");
@@ -23,6 +24,7 @@ router.post("/resend-otp", resendOtp);
 router.post("/refresh-token", refreshToken);
 router.post("/logout", logoutUser);
 router.get("/me", isAuth, myProfile);
+router.patch("/complete-profile", isAuth, updateProfile);
 
 router.get(
   "/admin-only",

@@ -59,6 +59,11 @@ const completeProfileSchema = z.object({
   }
 });
 
+const profileSchema = z.object({
+  fullName: z.string().trim().min(1, "Full name is required").max(100),
+  email: z.string().trim().email("Invalid email address").optional().or(z.literal("")),
+}).strict();
+
 const addressPhoneSchema = z.preprocess(
   (value) => typeof value === "string" ? value.trim().replace(/[()\s-]/g, "") : value,
   z.string().regex(/^(?:\+91)?[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number")
@@ -116,6 +121,7 @@ module.exports = {
   registerSchema,
   loginSchema,
   completeProfileSchema,
+  profileSchema,
   addressSchema,
   createShopSchema,
   updateShopSchema,

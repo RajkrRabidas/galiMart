@@ -49,7 +49,7 @@ const AppRoutes = () => {
       <Route path="/" element={<PublicRoute><Register /></PublicRoute>} />
       <Route path="/verify-otp" element={<PublicRoute><VerifyOtp /></PublicRoute>} />
       <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
-      <Route path="/privacy" element={<PublicRoute><PrivacyPolicy /></PublicRoute>} />
+      <Route path="/privacy" element={<PrivacyPolicy />} />
 
       <Route path="/home" element={<ProtectedRoute allowedRoles={["user"]}><Home /></ProtectedRoute>} />
       <Route path="/category/:type" element={<ProtectedRoute allowedRoles={["user"]}><CategoryShops /></ProtectedRoute>} />

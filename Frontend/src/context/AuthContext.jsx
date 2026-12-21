@@ -28,7 +28,7 @@ export const AuthProvider = ({ children }) => {
   });
   const [city, setCity] = useState(() => localStorage.getItem("user_city"));
 
-  const setUser = (value) => {
+  const setUser = useCallback((value) => {
     setUserState(value);
 
     if (value) {
@@ -37,9 +37,9 @@ export const AuthProvider = ({ children }) => {
     } else {
       localStorage.removeItem("auth_user");
     }
-  };
+  }, []);
 
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     try {
       const response = await getMyProfile();
       setUser(response.user || null);
@@ -50,13 +50,18 @@ export const AuthProvider = ({ children }) => {
       setProfileState(null);
       throw error;
     }
-  };
+  }, [setUser]);
 
-  const completeProfile = async (payload) => {
+  const completeProfile = useCallback(async (payload) => {
     const response = await completeProfileApi(payload);
-    setProfileState(response.user || null);
+    if (response.user) {
+      setUser(response.user);
+      setProfileState((current) => current
+        ? { ...current, fullName: response.user.fullName, email: response.user.email || "" }
+        : current);
+    }
     return response;
-  };
+  }, [setUser]);
 
   const logout = useCallback(async () => {
     setLoggingOut(true);
@@ -84,7 +89,7 @@ export const AuthProvider = ({ children }) => {
 
     window.addEventListener("auth:session-expired", handleSessionExpired);
     return () => window.removeEventListener("auth:session-expired", handleSessionExpired);
-  }, []);
+  }, [setUser]);
 
 
   useEffect(() => {
@@ -99,7 +104,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     bootstrap();
-  }, []);
+  }, [fetchProfile]);
 
   const requestLocation = useCallback(() => {
     if (!navigator.geolocation) {
@@ -197,7 +202,7 @@ export const AuthProvider = ({ children }) => {
       requestLocation,
       locationError,
     }),
-    [user, profile, authLoading, loadingLocation, location, city, requestLocation, locationError]
+    [user, profile, authLoading, loadingLocation, location, city, requestLocation, locationError, setUser, fetchProfile, completeProfile, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
