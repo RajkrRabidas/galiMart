@@ -84,23 +84,9 @@ const OTPInput = ({ otp, setOtp }) => {
           onKeyDown={(e) =>
             handleKeyDown(e, index)
           }
-          className="
-            h-14
-            w-full
-            min-w-0
-            rounded-xl
-            border
-            border-gray-300
-            text-center
-            text-2xl
-            font-bold
-            transition-all
-            duration-200
-            outline-none
-            focus:border-emerald-500
-            focus:ring-4
-            focus:ring-emerald-200
-          "
+          className="auth-otp-input"
+          aria-label={`OTP digit ${index + 1}`}
+          autoComplete={index === 0 ? "one-time-code" : "off"}
         />
       ))}
     </div>

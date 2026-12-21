@@ -2,15 +2,16 @@ import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
 import { useShops } from "../../context/ShopContext";
-
-
 import OTPInput from "../../components/OTPInput/OTPInput";
+import { ArrowLeft, ArrowRight, LoaderCircle, Phone } from "lucide-react";
 import {
   resendOtp,
   verifyOtp,
   verifyLoginOtp,
 } from "../../api/authApi";
 import { useAuth } from "../../context/AuthContext";
+import AuthLayout from "./AuthLayout";
+import "./Auth.css";
 
 const VerifyOtp = () => {
   const location = useLocation();
@@ -30,6 +31,7 @@ const VerifyOtp = () => {
   const { setUser } = useAuth();
 
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState("");
   const [timer, setTimer] = useState(30);
 
@@ -44,82 +46,53 @@ const VerifyOtp = () => {
   }, [timer]);
 
   const handleSubmit = async (e) => {
-  e.preventDefault();
+    e.preventDefault();
+    const otpValue = otp.join("");
 
-  const otpValue = otp.join("");
-
-  if (otpValue.length !== 6) {
-    setError("Please enter all 6 digits.");
-    return;
-  }
-
-  try {
-    setLoading(true);
-    setError("");
-
-    const isLogin = location.state?.isLogin;
-
-    let response;
-
-    if (isLogin) {
-      response = await verifyLoginOtp({
-        phone,
-        otp: otpValue,
-      });
-    } else {
-      response = await verifyOtp({
-        phone,
-        otp: otpValue,
-      });
+    if (otpValue.length !== 6) {
+      setError("Please enter all 6 digits.");
+      return;
     }
 
-    if (response.user) {
-      setUser(response.user);
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = location.state?.isLogin
+        ? await verifyLoginOtp({ phone, otp: otpValue })
+        : await verifyOtp({ phone, otp: otpValue });
+
+      if (response.user) {
+        setUser(response.user);
+      }
+
+      if (response.tokens?.accessToken) {
+        localStorage.setItem("token", response.tokens.accessToken);
+      }
+
+      const role = response.user?.role;
+      if (role === "admin") {
+        navigate("/admin/dashboard");
+      } else if (role === "seller") {
+        const shop = await getMyShop();
+        navigate(shop ? "/seller/dashboard" : "/seller/create-shop");
+      } else if (role === "service_provider") {
+        navigate("/service/dashboard");
+      } else if (role === "rider" || role === "delivery") {
+        navigate("/delivery/dashboard");
+      } else {
+        navigate("/home");
+      }
+    } catch (error) {
+      setError(error.response?.data?.message || error.message || "Invalid OTP");
+    } finally {
+      setLoading(false);
     }
+  };
 
-    // Store the access token in localStorage for subsequent API calls
-    if (response.tokens?.accessToken) {
-      localStorage.setItem("token", response.tokens.accessToken);
-    }
-
-    const role = response.user?.role;
-
-    if (role === "admin") {
-      navigate("/admin/dashboard");
-    } else if (role === "seller") {
-
-    const shop = await getMyShop();
-
-if (shop) {
-    navigate("/seller/dashboard");
-} else {
-    navigate("/seller/create-shop");
-}
-
-
-    } else if (role === "service_provider") {
-      navigate("/service/dashboard");
-    } else if (role === "rider" || role === "delivery") {
-      navigate("/delivery/dashboard");
-    } else {
-      navigate("/home");
-    }
-  } catch (error) {
-
-    console.log("FULL ERROR:", error);
-
-    setError(
-        error.response?.data?.message ||
-        error.message ||
-        "Invalid OTP"
-    );
-
-} finally {
-    setLoading(false);
-  }
-};
   const handleResend = async () => {
     try {
+      setResending(true);
       setError("");
       await resendOtp({
         phone,
@@ -128,79 +101,40 @@ if (shop) {
       setTimer(30);
     } catch (error) {
       setError(error.response?.data?.message || "Unable to resend OTP right now.");
+    } finally {
+      setResending(false);
     }
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-linear-to-br from-emerald-50 via-white to-gray-100 flex items-center justify-center px-4">
-
-      <div className="bg-white rounded-3xl shadow-2xl p-6 sm:p-8 w-full max-w-md">
-
-        <div className="text-center">
-
-          <h1 className="text-4xl font-bold text-emerald-600">
-            Verify OTP
-          </h1>
-
-          <p className="text-gray-500 mt-3">
-            Enter the OTP sent to
-          </p>
-
-          <p className="font-semibold text-gray-700 mt-1">
-            {phone}
-          </p>
-
-        </div>
-
-        <form
-          onSubmit={handleSubmit}
-          className="mt-8"
-        >
-
+    <AuthLayout
+      heading="Verify your number"
+      description="Enter the six-digit code sent to your phone."
+      footer={<button type="button" onClick={() => navigate(-1)}><ArrowLeft size={14} /> Change phone number</button>}
+    >
+      <form className="auth-otp-form" onSubmit={handleSubmit}>
+        <p className="auth-otp-phone"><Phone size={16} /> +91 {phone}</p>
+        <div className="auth-otp-fields">
           <OTPInput
             otp={otp}
-            setOtp={setOtp}
+            setOtp={(nextOtp) => {
+              setOtp(nextOtp);
+              setError("");
+            }}
           />
-
-          {error && (
-            <p className="text-red-500 text-center mt-4">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="mt-8 w-full bg-emerald-600 hover:bg-emerald-700 hover:scale-[1.02] active:scale-95 transition-all duration-300 text-white py-3 rounded-xl font-semibold shadow-lg"
-          >
-            {loading
-              ? "Verifying..."
-              : "Verify OTP"}
+        </div>
+        {error && <p className="auth-form-error auth-otp-error" role="alert">{error}</p>}
+        <button className="auth-submit auth-otp-submit" type="submit" disabled={loading}>
+          {loading ? <><LoaderCircle className="auth-spinner" size={18} /> Verifying...</> : <>Verify and continue <ArrowRight size={18} /></>}
+        </button>
+        <div className="auth-resend">
+          Didn't receive the code?
+          <button type="button" onClick={handleResend} disabled={timer !== 0 || resending}>
+            {resending ? "Sending code..." : timer === 0 ? "Resend code" : `Resend code in ${timer}s`}
           </button>
-
-          <p className="text-center text-gray-500 mt-6">
-            Didn't receive the OTP?
-          </p>
-
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={timer !== 0}
-            className={`w-full mt-2 font-semibold transition ${
-              timer === 0
-                ? "text-emerald-600 hover:text-emerald-700"
-                : "text-gray-400 cursor-not-allowed"
-            }`}
-          >
-            {timer === 0
-              ? "Resend OTP"
-              : `Resend OTP in ${timer}s`}
-          </button>
-
-        </form>
-
-      </div>
-
-    </div>
+        </div>
+      </form>
+    </AuthLayout>
   );
 };
 
