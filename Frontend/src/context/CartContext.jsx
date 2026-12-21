@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useRef } from "react";
 import { addToCart as addToCartApi, fetchCart as fetchCartApi, incrementCart as incrementCartApi, decrementCart as decrementCartApi, clearCart as clearCartApi } from "../api/cartApi";
 import toast from "react-hot-toast";
 
@@ -8,6 +8,7 @@ export const CartProvider = ({ children }) => {
 
   const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(false);
+  const inFlightAdds = useRef(new Set());
 
   // Fetch cart on mount
   useEffect(() => {
@@ -29,6 +30,8 @@ export const CartProvider = ({ children }) => {
   };
 
   const addToCart = async (product, quantity = 1) => {
+    let requestKey;
+    let acquiredLock = false;
     try {
       // Need shopId and itemId for backend
       const shopId = product.shopId || product.shop?._id;
@@ -40,6 +43,11 @@ export const CartProvider = ({ children }) => {
         return false;
       }
 
+      requestKey = `${shopId}:${itemId}`;
+      if (inFlightAdds.current.has(requestKey)) return false;
+
+      inFlightAdds.current.add(requestKey);
+      acquiredLock = true;
       setLoading(true);
       let response;
       for (let count = 0; count < quantityToAdd; count += 1) {
@@ -58,7 +66,10 @@ export const CartProvider = ({ children }) => {
       toast.error(error?.response?.data?.message || "Failed to add to cart");
       return false;
     } finally {
-      setLoading(false);
+      if (acquiredLock) {
+        inFlightAdds.current.delete(requestKey);
+        setLoading(inFlightAdds.current.size > 0);
+      }
     }
   };
 

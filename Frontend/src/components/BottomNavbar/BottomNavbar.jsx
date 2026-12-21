@@ -5,11 +5,12 @@ import {
   User,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useCart } from "../../context/CartContext";
 
 const BottomNavbar = () => {
   const { cartItems } = useCart();
+  const reduceMotion = useReducedMotion();
   const cartCount = cartItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
 
   const navItems = [
@@ -104,12 +105,21 @@ const BottomNavbar = () => {
         scale: isActive ? 1.12 : 1,
       }}
     >
-      <div className="relative">
+      <div
+        className="relative"
+        data-cart-animation-target={item.name === "Cart" ? "" : undefined}
+      >
         <Icon size={22} />
         {item.name === "Cart" && cartCount > 0 && (
-          <span className="absolute -right-2 -top-2 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#E85D26] px-1 text-[10px] font-bold text-white shadow-sm">
+          <motion.span
+            key={cartCount}
+            initial={reduceMotion ? false : { scale: 0.75 }}
+            animate={reduceMotion ? { scale: 1 } : { scale: [0.75, 1.16, 1] }}
+            transition={{ duration: 0.32, ease: "easeOut" }}
+            className="absolute -right-2 -top-2 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[#E85D26] px-1 text-[10px] font-bold text-white shadow-sm"
+          >
             {cartCount > 9 ? "9+" : cartCount}
-          </span>
+          </motion.span>
         )}
       </div>
       <span className="text-xs mt-1">

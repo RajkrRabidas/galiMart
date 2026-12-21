@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Heart, Minus, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { Heart } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
+import AddToCartControl from "../Cart/AddToCartControl";
 
 const getId = (value) => {
   if (typeof value === "string") return value;
@@ -12,6 +13,7 @@ const StoreProductCard = ({ product, shopId, cartHasDifferentShop = false }) => 
   const navigate = useNavigate();
   const { addToCart, increaseQuantity, decreaseQuantity, cartItems, loading } = useCart();
   const [isFavorite, setIsFavorite] = useState(false);
+  const imageRef = useRef(null);
   const productId = getId(product);
   const cartItem = cartItems.find(
     (item) =>
@@ -39,8 +41,8 @@ const StoreProductCard = ({ product, shopId, cartHasDifferentShop = false }) => 
   };
 
   const handleAdd = async () => {
-    if (!productId || !available || cartHasDifferentShop) return;
-    await addToCart({ ...product, _id: productId, shopId });
+    if (!productId || !available || cartHasDifferentShop) return false;
+    return addToCart({ ...product, _id: productId, shopId });
   };
 
   return (
@@ -54,6 +56,7 @@ const StoreProductCard = ({ product, shopId, cartHasDifferentShop = false }) => 
         >
           {product.image ? (
             <img
+              ref={imageRef}
               src={product.image}
               alt={product.name || "Store product"}
               loading="lazy"
@@ -136,41 +139,17 @@ const StoreProductCard = ({ product, shopId, cartHasDifferentShop = false }) => 
             {unit && <p className="truncate text-[11px] text-[#778276]">per {unit}</p>}
           </div>
 
-          {quantity > 0 ? (
-            <div className="flex shrink-0 items-center gap-2 rounded-full border border-[#D5E2D6] bg-[#F3F7F1] p-1">
-              <button
-                type="button"
-                onClick={() => decreaseQuantity(getId(cartItem.itemId) || productId)}
-                disabled={loading}
-                aria-label={`Decrease ${product.name} quantity`}
-                className="grid h-9 w-9 place-items-center rounded-full bg-white text-[#173B25] shadow-sm transition hover:bg-[#F1E9D9] disabled:opacity-50"
-              >
-                <Minus size={15} />
-              </button>
-              <span className="min-w-5 text-center text-sm font-bold text-[#26352A]">
-                {quantity}
-              </span>
-              <button
-                type="button"
-                onClick={() => increaseQuantity(getId(cartItem.itemId) || productId)}
-                disabled={loading || !available}
-                aria-label={`Increase ${product.name} quantity`}
-                className="grid h-9 w-9 place-items-center rounded-full bg-[#173B25] text-white shadow-sm transition hover:bg-[#245536] disabled:opacity-50"
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={loading || !available || cartHasDifferentShop || !Number.isFinite(price)}
-              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#173B25] px-4 text-xs font-bold text-white transition hover:bg-[#245536] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Plus size={15} />
-              Add
-            </button>
-          )}
+          <AddToCartControl
+            quantity={quantity}
+            productName={product.name}
+            thumbnailSrc={product.image}
+            thumbnailRef={imageRef}
+            disabled={loading || !available}
+            addDisabled={cartHasDifferentShop || !Number.isFinite(price)}
+            onAdd={handleAdd}
+            onDecrease={() => decreaseQuantity(getId(cartItem?.itemId) || productId)}
+            onIncrease={() => increaseQuantity(getId(cartItem?.itemId) || productId)}
+          />
         </div>
         {cartHasDifferentShop && quantity === 0 && available && (
           <p className="mt-2 text-[10px] leading-4 text-[#778276]">

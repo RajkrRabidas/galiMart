@@ -1,18 +1,18 @@
 import {
   Heart,
-  Minus,
-  Plus,
   Star,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import AddToCartControl from "../Cart/AddToCartControl";
 
 const ProductCard = ({ product, shopId }) => {
   const navigate = useNavigate();
   const { addToCart, increaseQuantity, decreaseQuantity, cartItems, loading } = useCart();
   const [isFavorite, setIsFavorite] = useState(false);
+  const imageRef = useRef(null);
 
   const productId = product._id || product.id;
   const actualShopId = shopId || product.shopId?._id || product.shopId;
@@ -39,21 +39,17 @@ const ProductCard = ({ product, shopId }) => {
     });
   };
 
-  const handleAddToCart = async (e) => {
-    e.stopPropagation();
-
+  const handleAddToCart = async () => {
     const productData = {
       ...product,
       shopId: shopId || product.shopId,
       _id: productId,
     };
 
-    await addToCart(productData);
+    return addToCart(productData);
   };
 
-  const handleQuantityChange = (e, action) => {
-    e.stopPropagation();
-
+  const handleQuantityChange = (action) => {
     if (!cartItem) return;
 
     const itemId = cartItem?.itemId?._id || cartItem?.itemId?.id || cartItem?.itemId || productId;
@@ -77,6 +73,7 @@ const ProductCard = ({ product, shopId }) => {
     >
       <div className="relative m-2 overflow-hidden rounded-[17px] bg-[#F1E9D9]">
         <img
+          ref={imageRef}
           src={product.image}
           alt={product.name}
           className="h-36 w-full object-cover transition duration-500 group-hover:scale-105 sm:h-44"
@@ -135,43 +132,16 @@ const ProductCard = ({ product, shopId }) => {
             )}
           </div>
 
-          {quantity > 0 ? (
-            <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-2 py-1.5 shadow-sm">
-              <button
-                type="button"
-                onClick={(e) => handleQuantityChange(e, "decrease")}
-                disabled={loading}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-emerald-700 shadow-sm transition hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
-                aria-label="Decrease quantity"
-              >
-                <Minus size={15} />
-              </button>
-
-              <span className="min-w-6 text-center text-base font-bold text-slate-900">{quantity}</span>
-
-              <button
-                type="button"
-                onClick={(e) => handleQuantityChange(e, "increase")}
-                disabled={loading}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-50"
-                aria-label="Increase quantity"
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-          ) : (
-            <motion.button
-              whileHover={{ scale: 1.08 }}
-              whileTap={{ scale: 0.95 }}
-              transition={{ type: "spring", stiffness: 420, damping: 20 }}
-              onClick={handleAddToCart}
-              disabled={loading}
-              className="flex h-11 w-11 items-center justify-center rounded-2xl bg-linear-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-600/30 disabled:opacity-50"
-              aria-label="Add to cart"
-            >
-              <Plus size={18} />
-            </motion.button>
-          )}
+          <AddToCartControl
+            quantity={quantity}
+            productName={product.name}
+            thumbnailSrc={product.image}
+            thumbnailRef={imageRef}
+            disabled={loading || product.isAvailable === false}
+            onAdd={handleAddToCart}
+            onDecrease={() => handleQuantityChange("decrease")}
+            onIncrease={() => handleQuantityChange("increase")}
+          />
         </div>
       </div>
     </motion.div>

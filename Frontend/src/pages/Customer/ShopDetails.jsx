@@ -935,6 +935,7 @@ const Storefront = ({ id }) => {
         <button
           type="button"
           onClick={() => navigate("/cart")}
+          data-cart-animation-target=""
           className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex min-h-14 w-[calc(100%-2rem)] max-w-[620px] -translate-x-1/2 items-center justify-between gap-4 rounded-2xl bg-[#173B25] px-4 text-left text-white shadow-[0_14px_36px_rgba(23,59,37,0.28)] transition hover:bg-[#245536] sm:px-5"
           aria-label={`View cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}, subtotal ₹${cartSubtotal}`}
         >

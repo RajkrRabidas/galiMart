@@ -1,6 +1,6 @@
 import { Bell, ChevronDown, MapPin, ShoppingCart } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ const HomeHeader = () => {
   const { city, location } = useAuth();
   const { cartItems } = useCart();
   const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
   const [compactHeader, setCompactHeader] = useState(false);
   const cartCount = cartItems.reduce((sum, item) => sum + (item.quantity || 0), 0);
   const deliveryAddress = location?.formattedAddress || "Set your delivery address";
@@ -73,11 +74,17 @@ const HomeHeader = () => {
           aria-label={`Cart with ${cartCount} items`}
           className="relative grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-white/10 transition-transform duration-200 hover:scale-105 cursor-pointer"
         >
-          <ShoppingCart size={18} />
+          <ShoppingCart size={18} data-cart-animation-target="" />
           {cartCount > 0 && (
-            <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#E85D26] px-1 text-[10px] font-bold text-white ring-2 ring-[#173B25]">
+            <motion.span
+              key={cartCount}
+              initial={reduceMotion ? false : { scale: 0.75 }}
+              animate={reduceMotion ? { scale: 1 } : { scale: [0.75, 1.16, 1] }}
+              transition={{ duration: 0.32, ease: "easeOut" }}
+              className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[#E85D26] px-1 text-[10px] font-bold text-white ring-2 ring-[#173B25]"
+            >
               {cartCount > 99 ? "99+" : cartCount}
-            </span>
+            </motion.span>
           )}
         </Link>
       </div>
