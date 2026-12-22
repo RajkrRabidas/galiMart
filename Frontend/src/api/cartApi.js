@@ -1,10 +1,10 @@
 import api from "./axios";
 
 // Add To Cart
-export const addToCart = async (shopId, itemId) => {
+export const addToCart = async (shopId, itemId, variantId = null) => {
   const response = await api.post(
     "/cart/add-to-card",
-    { shopId, itemId }
+    { shopId, itemId, variantId }
   );
 
   return response.data;
@@ -20,20 +20,20 @@ export const fetchCart = async () => {
 };
 
 // Increase Quantity
-export const incrementCart = async (itemId) => {
+export const incrementCart = async (itemId, variantId = null) => {
   const response = await api.put(
     "/cart/inc",
-    { itemId }
+    { itemId, variantId }
   );
 
   return response.data;
 };
 
 // Decrease Quantity
-export const decrementCart = async (itemId) => {
+export const decrementCart = async (itemId, variantId = null) => {
   const response = await api.put(
     "/cart/dec",
-    { itemId }
+    { itemId, variantId }
   );
 
   return response.data;

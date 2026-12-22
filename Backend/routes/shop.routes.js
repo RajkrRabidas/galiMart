@@ -12,6 +12,7 @@ const {
   saveMySellerPayoutDetails,
   requestMySellerPayout,
   verifyShop,
+  submitMedicineCompliance,
 } = require("../controllers/shop.controller")
 
 const router = express()
@@ -41,6 +42,7 @@ router.put("/verify/:shopId", isAuth, isAdmin, verifyShop)
 router.get("/get-nearby-shops", isAuth, getNearByShop)
 router.get("/getAll/:id", isAuth, fetchSingleShop)
 router.get("/my-shop", isAuth, getMyShop);
+router.put("/medicine-compliance", isAuth, isSeller, uploadFile.single("licenseDocument"), submitMedicineCompliance);
 router.get("/my-balance", isAuth, isSeller, getMySellerBalance);
 router.post("/payout-details", isAuth, isSeller, saveMySellerPayoutDetails);
 router.post("/payout-requests", isAuth, isSeller, requestMySellerPayout);

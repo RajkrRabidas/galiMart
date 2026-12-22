@@ -32,6 +32,29 @@ const shopMenuSchema = new mongoose.Schema({
         type: Boolean,
         required: true,
     },
+    images: {
+        type: [String],
+        default: function () { return this.image ? [this.image] : []; },
+    },
+    shopType: {
+        type: String,
+        enum: ["groceries", "restaurants", "fashion", "medicine", "electronics"],
+    },
+    status: {
+        type: String,
+        enum: ["draft", "published"],
+        default: "published",
+        index: true,
+    },
+    stock: {
+        type: Number,
+        min: 0,
+        default: undefined,
+    },
+    categoryData: {
+        type: mongoose.Schema.Types.Mixed,
+        default: {},
+    },
 }, { timestamps: true })
 
 const shopMenuModel = mongoose.model("MenuItem", shopMenuSchema)

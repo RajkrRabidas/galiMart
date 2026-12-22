@@ -13,6 +13,7 @@ const AddToCartControl = ({
   addDisabled = false,
   thumbnailSrc,
   thumbnailRef,
+  compact = false,
   onAdd,
   onIncrease,
   onDecrease,
@@ -22,6 +23,7 @@ const AddToCartControl = ({
   const [flight, setFlight] = useState(null);
   const requestLock = useRef(false);
   const reduceMotion = useReducedMotion();
+  const quantityWidth = compact ? 96 : 120;
 
   useEffect(() => {
     if (!showSuccess) return undefined;
@@ -100,14 +102,18 @@ const AddToCartControl = ({
 
   return (
     <>
-      <div className="flex h-10 w-[124px] shrink-0 items-center justify-end" aria-live="polite" aria-atomic="true">
+      <div
+        className={`flex h-10 shrink-0 items-center justify-end ${compact ? "w-[96px]" : "w-[124px]"}`}
+        aria-live="polite"
+        aria-atomic="true"
+      >
         <AnimatePresence initial={false} mode="wait">
           {showQuantity ? (
             <motion.div
               key="quantity"
-              initial={{ width: reduceMotion ? 120 : 78, opacity: reduceMotion ? 1 : 0.7 }}
-              animate={{ width: 120, opacity: 1 }}
-              exit={{ width: reduceMotion ? 120 : 78, opacity: reduceMotion ? 1 : 0 }}
+              initial={{ width: reduceMotion ? quantityWidth : 78, opacity: reduceMotion ? 1 : 0.7 }}
+              animate={{ width: quantityWidth, opacity: 1 }}
+              exit={{ width: reduceMotion ? quantityWidth : 78, opacity: reduceMotion ? 1 : 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
               className="flex h-10 items-center justify-between overflow-hidden rounded-full bg-[#173B25] px-1 text-white shadow-[0_3px_10px_rgba(23,59,37,0.2)]"
             >

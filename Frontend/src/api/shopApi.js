@@ -80,3 +80,10 @@ export const savePayoutDetails = async (formData) => {
   );
   return response.data;
 };
+
+export const submitMedicineCompliance = async (formData) => {
+  const response = await api.put("/shops/medicine-compliance", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data;
+};

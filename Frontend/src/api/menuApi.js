@@ -18,6 +18,23 @@ export const addMenuItem = async (
   return response.data;
 };
 
+export const getMyListings = async () => {
+  const response = await api.get("/items/my-listings");
+  return response.data?.menuItems ?? [];
+};
+
+export const publishListing = async (id) => {
+  const response = await api.patch(`/items/publish/${id}`);
+  return response.data;
+};
+
+export const updateListing = async (id, formData) => {
+  const response = await api.put(`/items/${id}`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data;
+};
+
 // Get Items
 export const getMenuItems = async (
   shopId
@@ -27,6 +44,14 @@ export const getMenuItems = async (
   );
 
   return response.data;
+};
+
+export const getNearbyBestsellers = async (shopIds) => {
+  const response = await api.get("/items/bestsellers", {
+    params: { shopIds: shopIds.join(",") },
+  });
+
+  return response.data?.bestsellers ?? [];
 };
 
 // Delete Item

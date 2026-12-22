@@ -10,11 +10,6 @@ export const CartProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const inFlightAdds = useRef(new Set());
 
-  // Fetch cart on mount
-  useEffect(() => {
-    loadCart();
-  }, []);
-
   const loadCart = async () => {
     try {
       setLoading(true);
@@ -29,13 +24,20 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const addToCart = async (product, quantity = 1) => {
+  // Fetch cart on mount.
+  useEffect(() => {
+    const timer = window.setTimeout(loadCart, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const addToCart = async (product, quantity = 1, selectedVariant = null) => {
     let requestKey;
     let acquiredLock = false;
     try {
       // Need shopId and itemId for backend
       const shopId = product.shopId || product.shop?._id;
       const itemId = product._id || product.id;
+      const variantId = selectedVariant?.sku || null;
       const quantityToAdd = Math.max(1, Math.floor(Number(quantity) || 1));
 
       if (!shopId || !itemId) {
@@ -43,7 +45,7 @@ export const CartProvider = ({ children }) => {
         return false;
       }
 
-      requestKey = `${shopId}:${itemId}`;
+      requestKey = `${shopId}:${itemId}:${variantId || ""}`;
       if (inFlightAdds.current.has(requestKey)) return false;
 
       inFlightAdds.current.add(requestKey);
@@ -51,7 +53,7 @@ export const CartProvider = ({ children }) => {
       setLoading(true);
       let response;
       for (let count = 0; count < quantityToAdd; count += 1) {
-        response = await addToCartApi(shopId, itemId);
+        response = await addToCartApi(shopId, itemId, variantId);
         if (!response.success) {
           toast.error(response.message || "Failed to add to cart");
           return false;
@@ -73,10 +75,10 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const removeFromCart = async (itemId) => {
+  const removeFromCart = async (itemId, variantId = null) => {
     try {
       setLoading(true);
-      await decrementCartApi(itemId);
+      await decrementCartApi(itemId, variantId);
       await loadCart();
       toast.success("Removed from cart");
     } catch (error) {
@@ -101,10 +103,10 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const increaseQuantity = async (itemId) => {
+  const increaseQuantity = async (itemId, variantId = null) => {
     try {
       setLoading(true);
-      await incrementCartApi(itemId);
+      await incrementCartApi(itemId, variantId);
       await loadCart();
       toast.success("Quantity increased");
     } catch (error) {
@@ -115,10 +117,10 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const decreaseQuantity = async (itemId) => {
+  const decreaseQuantity = async (itemId, variantId = null) => {
     try {
       setLoading(true);
-      await decrementCartApi(itemId);
+      await decrementCartApi(itemId, variantId);
       await loadCart();
     } catch (error) {
       console.error("Error decreasing quantity:", error);
@@ -129,7 +131,7 @@ export const CartProvider = ({ children }) => {
   };
 
   const subtotal = cartItems.reduce(
-    (total, item) => total + (item.itemId?.price || 0) * item.quantity,
+    (total, item) => total + (item.variantSnapshot?.price ?? item.itemId?.price ?? 0) * item.quantity,
     0
   );
 

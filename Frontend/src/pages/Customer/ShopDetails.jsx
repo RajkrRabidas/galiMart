@@ -19,6 +19,7 @@ import { getMenuItems } from "../../api/menuApi";
 import { getShopById } from "../../api/shopApi";
 import toast from "react-hot-toast";
 import StoreProductCard from "../../components/ShopSection/StoreProductCard";
+import ServiceCard from "../../components/ServiceSection/ServiceCard";
 import BottomNavbar from "../../components/BottomNavbar/BottomNavbar";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
@@ -134,6 +135,7 @@ const Storefront = ({ id }) => {
 
   const [shop, setShop] = useState(null);
   const [products, setProducts] = useState([]);
+  const [serviceListings, setServiceListings] = useState([]);
   const [shopLoading, setShopLoading] = useState(true);
   const [productsLoading, setProductsLoading] = useState(true);
   const [shopError, setShopError] = useState(null);
@@ -185,9 +187,13 @@ const Storefront = ({ id }) => {
       setProductsLoading(true);
       setProductsError(null);
       setProducts([]);
+      setServiceListings([]);
       try {
         const response = await getMenuItems(id);
-        if (active) setProducts(getProductsFromResponse(response));
+        if (active) {
+          setProducts(getProductsFromResponse(response));
+          setServiceListings(Array.isArray(response?.serviceListings) ? response.serviceListings : []);
+        }
       } catch (error) {
         console.error("Error fetching store products:", error?.response?.data || error?.message || error);
         if (active) setProductsError(error);
@@ -892,6 +898,30 @@ const Storefront = ({ id }) => {
             )}
           </div>
         </section>
+
+        {shop.shopType === "services" && (
+          <section className="mt-6 space-y-4" aria-labelledby="shop-services-heading">
+            <div>
+              <h2 id="shop-services-heading" className="text-xl font-black sm:text-2xl">Services from {shop.name}</h2>
+              <p className="mt-1 text-sm text-[#778276]">Contact the provider to confirm availability and arrange a booking.</p>
+            </div>
+            {productsLoading ? (
+              <div className="rounded-2xl border border-[#EAE4D8] bg-white p-5 text-sm text-[#778276]">Loading services…</div>
+            ) : serviceListings.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#D8DCCF] bg-white p-8 text-center text-sm text-[#778276]">No published services are available yet.</div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                {serviceListings.map((service) => (
+                  <ServiceCard
+                    key={getId(service)}
+                    service={service}
+                    onSelect={() => navigate(`/product/${getId(service)}?shopId=${id}`, { state: { product: service, shopId: id } })}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {(shop.description || shop.phone || supportedDetails.length > 0) && (
           <section className="mt-6 rounded-[22px] border border-[#EAE4D8] bg-white p-4 shadow-sm sm:p-5">

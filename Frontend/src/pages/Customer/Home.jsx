@@ -5,6 +5,7 @@ import CategorySection from "../../components/CategorySection/CategorySection";
 import ShopSection from "../../components/ShopSection/ShopSection";
 import BottomNavbar from "../../components/BottomNavbar/BottomNavbar";
 import ServiceSection from "../../components/ServiceSection/ServiceSection";
+import HomeDiscoverySections from "../../components/HomeDiscoverySections/HomeDiscoverySections";
 import { motion } from "framer-motion";
 import { useShops } from "../../context/ShopContext";
 import { useEffect } from "react";
@@ -93,6 +94,7 @@ const Home = () => {
             <Banner />
             <CategorySection />
             <ShopSection shops={shops} loading={loading} />
+            <HomeDiscoverySections shops={shops} />
             <ServiceSection />
           </motion.main>
         </div>

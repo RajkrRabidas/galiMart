@@ -2,6 +2,7 @@ const { getChannel } = require("../config/rabbitmq");
 const orderModel = require("../models/order");
 const cartModel = require("../models/cart.model");
 const Rider = require("../models/rider.model");
+const Shop = require("../models/shop.model");
 const { emitRealtimeEvent } = require("../services/realtime.service");
 
 const isValidCoordinates = (latitude, longitude) =>
@@ -111,8 +112,9 @@ const startOrderConsumer = async () => {
           return;
         }
 
-        const { orderId, shopId, shopName, location } = event.data;
+        const { orderId, shopId, shopName } = event.data;
         const order = await orderModel.findById(orderId);
+        const shop = await Shop.findById(order?.shopId || shopId).select("name autoLocation");
         const latitude =
           location?.latitude === undefined ||
           location?.latitude === null ||
@@ -180,9 +182,8 @@ const startOrderConsumer = async () => {
               payload: {
                 orderId: order?._id || orderId,
                 shopId: order?.shopId || shopId,
-                shopName: order?.shopName || shopName,
-                location,
-                formattedAddress: order?.deliveryAddress?.formattedAddress || location?.formattedAddress,
+                shopName: shop?.name || order?.shopName || shopName,
+                pickupAddress: shop?.autoLocation?.formattedAddress || null,
               },
             });
           } catch (err) {

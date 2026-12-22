@@ -21,6 +21,14 @@ const cartSchema = new mongoose.Schema({
         required: true,
         index: true
     },
+    variantId: {
+        type: String,
+        default: null,
+    },
+    variantSnapshot: {
+        type: mongoose.Schema.Types.Mixed,
+        default: null,
+    },
     quantity: {
         type: Number,
         default: 1,
@@ -28,7 +36,10 @@ const cartSchema = new mongoose.Schema({
     }
 })
 
-cartSchema.index({userId: 1, shopId: 1, itemId: 1},{unique: true})
+cartSchema.index(
+    { userId: 1, shopId: 1, itemId: 1, variantId: 1 },
+    { unique: true, name: "user_shop_item_variant_unique" },
+)
 
 
 const cartModel = mongoose.model("cart", cartSchema)

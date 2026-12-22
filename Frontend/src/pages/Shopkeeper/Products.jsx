@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Package, AlertCircle, CheckCircle, Plus, SlidersHorizontal, Pencil, Trash2, ShoppingBag } from "lucide-react";
+import { Package, AlertCircle, CheckCircle, Pencil, Trash2, ShoppingBag } from "lucide-react";
 import toast from "react-hot-toast";
 import ProductCard from "../../components/Shopkeeper/Products/ProductCard";
 import ProductHeader from "../../components/Shopkeeper/Products/ProductHeader";
 import DeleteConfirmationModal from "../../components/Shopkeeper/Products/DeleteConfirmationModal";
 import LoadingSkeletons from "../../components/Shopkeeper/Products/LoadingSkeletons";
 import { useShops } from "../../context/ShopContext";
-import { getMenuItems, deleteMenuItem } from "../../api/menuApi";
+import { getMyListings, deleteMenuItem, publishListing } from "../../api/menuApi";
 import BottomNavbar from "../../components/Shopkeeper/BottomNavbar";
 import DashboardHeader from "../../components/Shopkeeper/Dashboard/DashboardHeader";
-import { useAuth } from "../../context/AuthContext";
 import { toggleMenuStatus } from "../../api/menuApi";
 
 const Products = () => {
   const { getMyShop } = useShops();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [shop, setShop] = useState(null);
 
@@ -37,23 +35,12 @@ const Products = () => {
       try {
         let shop = await getMyShop();
         setShop(shop);
-        const shopId = shop?._id ?? localStorage.getItem("shopId");
-
-        if (shopId) {
-          localStorage.setItem("shopId", shopId);
-        }
-
-        if (!shop && shopId) {
-          shop = { _id: shopId };
-        }
-
         if (!shop) {
           setLoading(false);
           return;
         }
 
-        const data = await getMenuItems(shop._id);
-        setProducts(data.menuItems || []);
+        setProducts(await getMyListings());
       } catch (error) {
         console.log("Error loading products:", error);
         toast.error("Failed to load products");
@@ -67,6 +54,7 @@ const Products = () => {
 
   // Filter products based on search and availability
   const filteredProducts = useMemo(() => {
+    const hasStock = ["groceries", "fashion", "electronics"].includes(shop?.shopType);
     let filtered = products.filter((product) =>
       product.name.toLowerCase().includes(search.toLowerCase())
     );
@@ -75,32 +63,33 @@ const Products = () => {
     if (selectedAvailability !== "all") {
       filtered = filtered.filter((product) => {
         if (selectedAvailability === "available") {
-          return product.isAvailable && product.stock > 0;
+          return product.isAvailable && (!hasStock || product.stock > 0);
         }
         if (selectedAvailability === "out-of-stock") {
-          return !product.isAvailable || product.stock === 0;
+          return !product.isAvailable || (hasStock && product.stock === 0);
         }
         if (selectedAvailability === "low-stock") {
-          return product.stock > 0 && product.stock < 5;
+          return hasStock && product.stock > 0 && product.stock < 5;
         }
         return true;
       });
     }
 
     return filtered;
-  }, [products, search, selectedAvailability]);
+  }, [products, search, selectedAvailability, shop?.shopType]);
 
   // Calculate summary stats
   const stats = useMemo(() => {
+    const hasStock = ["groceries", "fashion", "medicine", "electronics"].includes(shop?.shopType);
     const totalProducts = products.length;
     const availableProducts = products.filter(
-      (p) => p.isAvailable && p.stock > 0
+      (p) => p.isAvailable && (!hasStock || p.stock > 0)
     ).length;
     const outOfStockProducts = products.filter(
-      (p) => !p.isAvailable || p.stock === 0
+      (p) => !p.isAvailable || (hasStock && p.stock === 0)
     ).length;
     const lowStockProducts = products.filter(
-      (p) => p.isAvailable && p.stock > 0 && p.stock < 5
+      (p) => hasStock && p.isAvailable && p.stock > 0 && p.stock < 5
     ).length;
 
     return {
@@ -109,7 +98,7 @@ const Products = () => {
       outOfStockProducts,
       lowStockProducts,
     };
-  }, [products]);
+  }, [products, shop?.shopType]);
 
   // Handle delete
   const handleDeleteClick = (productId, productName) => {
@@ -151,6 +140,16 @@ const Products = () => {
           : product
       )
     );
+  };
+
+  const handlePublish = async (productId) => {
+    try {
+      const { listing } = await publishListing(productId);
+      setProducts((current) => current.map((product) => product._id === productId ? listing : product));
+      toast.success("Listing published successfully");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to publish listing");
+    }
   };
 
   // Loading state
@@ -293,6 +292,7 @@ const Products = () => {
                   product={product}
                   onDelete={handleDeleteClick}
                   onToggleStatus={handleToggleStatus}
+                  onPublish={handlePublish}
                 />
               ))}
             </div>
@@ -310,12 +310,15 @@ const Products = () => {
               </div>
 
               {filteredProducts.map((product) => {
-                const outOfStock = !product.isAvailable || Number(product.stock) === 0;
+                const hasStock = ["groceries", "fashion", "electronics"].includes(shop?.shopType);
+                const outOfStock = !product.isAvailable || (hasStock && Number(product.stock) === 0);
                 const lowStock = Number(product.stock) > 0 && Number(product.stock) < 5;
-                const statusLabel = outOfStock ? "Out of Stock" : lowStock ? "Low Stock" : "Available";
-                const statusClass = outOfStock
-                  ? "bg-rose-50 text-rose-700"
-                  : lowStock
+                const statusLabel = product.status === "draft" ? "Draft" : outOfStock ? "Out of Stock" : lowStock ? "Low Stock" : "Available";
+                const statusClass = product.status === "draft"
+                  ? "bg-slate-100 text-slate-700"
+                  : outOfStock
+                    ? "bg-rose-50 text-rose-700"
+                    : lowStock
                     ? "bg-amber-50 text-amber-700"
                     : "bg-emerald-50 text-emerald-700";
 
@@ -341,8 +344,8 @@ const Products = () => {
                         ? new Date(product.updatedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
                         : "-"}
                     </span>
-                    <span className="font-semibold text-slate-700">{product.stock ?? 0}</span>
-                    <button
+                    <span className="font-semibold text-slate-700">{hasStock ? product.stock ?? 0 : "-"}</span>
+                    {product.status === "draft" ? <span className="text-xs text-slate-400">Not published</span> : <button
                       type="button"
                       onClick={async () => {
                         try {
@@ -357,11 +360,12 @@ const Products = () => {
                       aria-label={product.isAvailable ? "Mark unavailable" : "Mark available"}
                     >
                       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${product.isAvailable ? "left-[18px]" : "left-0.5"}`} />
-                    </button>
+                    </button>}
                     <span className={`w-fit rounded-full px-2 py-1 text-[10px] font-bold ${statusClass}`}>
                       {statusLabel}
                     </span>
                     <div className="flex justify-end gap-1">
+                      {product.status === "draft" && <button type="button" onClick={() => handlePublish(product._id)} className="rounded-lg px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Publish</button>}
                       <button
                         type="button"
                         onClick={() => navigate(`/seller/edit-product/${product._id}`)}

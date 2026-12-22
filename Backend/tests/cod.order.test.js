@@ -30,6 +30,7 @@ let cartDeleteCalls;
 let emittedEvents;
 let orderFilters;
 let activeOrder;
+let availableRiderOrder;
 
 const address = {
   _id: "address-1",
@@ -76,6 +77,7 @@ const setupControllers = () => {
   emittedEvents = [];
   orderFilters = [];
   activeOrder = null;
+  availableRiderOrder = null;
 
   mockModule(modulePaths.address, {
     findOne: async () => address,
@@ -89,6 +91,7 @@ const setupControllers = () => {
   });
   mockModule(modulePaths.shop, {
     findById: async () => shopData,
+    findOne: async (filter) => filter.ownerId === "seller-1" ? ({ _id: "shop-1", ownerId: "seller-1" }) : null,
     find: () => makeQuery([]),
   });
   mockModule(modulePaths.menu, {
@@ -106,12 +109,13 @@ const setupControllers = () => {
     },
     find: (filter) => {
       orderFilters.push(filter);
+      if (filter.riderId === null) return makeQuery(availableRiderOrder ? [availableRiderOrder] : []);
       return makeQuery([]);
     },
     findById: async () => activeOrder,
   });
   mockModule(modulePaths.rider, {
-    findOne: async () => ({ _id: "rider-1" }),
+    findOne: async () => ({ _id: "rider-1", isVerified: true, isAvailable: true }),
   });
   mockModule(modulePaths.producer, {
     publishOrderEvent: async () => ({ success: true }),
@@ -159,10 +163,49 @@ test("COD order creation keeps payment pending, skips expiry, clears cart, and n
   assert.equal(createdOrderData.paymentMethod, "cod");
   assert.equal(createdOrderData.paymentStatus, "pending");
   assert.equal(createdOrderData.status, "placed");
+  assert.equal(createdOrderData.items[0].name, "Apples");
+  assert.equal(createdOrderData.items[0].image, "apple.jpg");
+  assert.equal(createdOrderData.items[0].price, 50);
+  assert.deepEqual(createdOrderData.items[0].productSnapshot.categoryData, {});
   assert.equal(Object.hasOwn(createdOrderData, "expiresAt"), false);
   assert.deepEqual(cartDeleteCalls, [{ userId: "user-1" }]);
   assert.equal(emittedEvents[0].event, "order:new");
   assert.equal(emittedEvents[0].room, "shop:shop-1");
+});
+
+test("checkout snapshots the selected variant price and SKU", async () => {
+  const { orderController } = setupControllers();
+  cartItems[0].itemId = {
+    _id: "item-1",
+    name: "Cotton shirt",
+    image: "shirt.jpg",
+    price: 500,
+    category: "Shirts",
+    shopType: "fashion",
+    categoryData: {
+      brand: "Gali",
+      variants: [{ size: "M", colour: "Blue", sku: "SHIRT-M-BL", price: 425, mrp: 600, stock: 3 }],
+    },
+  };
+  cartItems[0].variantId = "SHIRT-M-BL";
+  cartItems[0].quantity = 2;
+
+  await callWrappedHandler(
+    orderController.createOrder,
+    { user: { _id: "user-1" }, body: { paymentMethod: "cod", addressId: "address-1" } },
+  );
+
+  assert.equal(createdOrderData.items[0].name, "Cotton shirt");
+  assert.equal(createdOrderData.items[0].image, "shirt.jpg");
+  assert.equal(createdOrderData.items[0].price, 425);
+  assert.equal(createdOrderData.items[0].mrp, 600);
+  assert.equal(createdOrderData.items[0].sku, "SHIRT-M-BL");
+  assert.deepEqual(createdOrderData.items[0].variant, { size: "M", colour: "Blue", sku: "SHIRT-M-BL" });
+  assert.equal(createdOrderData.items[0].total, 850);
+  assert.equal(createdOrderData.items[0].productSnapshot.brand, "Gali");
+  cartItems[0].itemId = { _id: "item-1", name: "Apples", price: 50, image: "apple.jpg" };
+  delete cartItems[0].variantId;
+  cartItems[0].quantity = 2;
 });
 
 test("customer, seller, and rider order queries include unpaid COD orders", async () => {
@@ -176,9 +219,22 @@ test("customer, seller, and rider order queries include unpaid COD orders", asyn
     orderController.fetchShopOrders,
     { user: { _id: "seller-1" }, params: { shopId: "shop-1" }, query: {} },
   );
+  const riderResponse = makeResponse();
+  availableRiderOrder = {
+    _id: "order-available",
+    riderId: null,
+    status: "ready_for_rider",
+    shopId: "shop-1",
+    shopName: "Gali Mart Shop",
+    deliveryAddress: { fullName: "Asha Kumar", formattedAddress: "12 Market Road", mobile: 9876543210 },
+    items: [{ name: "Apples", image: "apple.jpg", quantity: 1 }],
+    sellerPayout: 99,
+    paymentMethod: "cod",
+    paymentStatus: "pending",
+  };
   await riderController.fetchAvailableOrders(
     { user: { _id: "rider-user-1" } },
-    makeResponse(),
+    riderResponse,
   );
 
   assert.equal(orderFilters.length, 3);
@@ -190,6 +246,21 @@ test("customer, seller, and rider order queries include unpaid COD orders", asyn
       "the order query should include pending COD orders",
     );
   }
+  const teaser = riderResponse.body.orders[0];
+  assert.equal(teaser.deliveryAddress, undefined);
+  assert.equal(teaser.customerName, undefined);
+  assert.deepEqual(teaser.items, []);
+  assert.equal(teaser.sellerPayout, undefined);
+});
+
+test("sellers cannot fetch another shop's orders", async () => {
+  const { orderController } = setupControllers();
+  const res = await callWrappedHandler(
+    orderController.fetchShopOrders,
+    { user: { _id: "seller-2" }, params: { shopId: "shop-1" }, query: {} },
+  );
+  assert.equal(res.statusCode, 403);
+  assert.equal(orderFilters.length, 0);
 });
 
 test("rider must confirm COD cash collection before completing delivery", async () => {

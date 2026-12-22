@@ -104,6 +104,39 @@ const getShopDetails = async (req, res) => {
   res.json({ shop });
 };
 
+const reviewMedicineCompliance = async (req, res) => {
+  const { shopId } = req.params;
+  if (!findByIdOrBadRequest(shopId, "shop", res)) return;
+  const { action } = req.body || {};
+  const reason = String(req.body?.reason || "").trim();
+  if (!["approve", "reject"].includes(action)) return res.status(400).json({ message: "Choose approve or reject" });
+  if (action === "reject" && !reason) return res.status(400).json({ message: "A rejection reason is required" });
+
+  const shop = await shopModel.findById(shopId);
+  if (!shop) return res.status(404).json({ message: "Shop not found" });
+  if (shop.shopType !== "medicine") return res.status(400).json({ message: "Pharmacy compliance applies only to medicine shops" });
+  const compliance = shop.medicineCompliance;
+  if (!compliance) return res.status(400).json({ message: "No pharmacy licence submission is available to review" });
+  if (action === "approve" && (
+    !compliance?.licenseType ||
+    !compliance.licenseNumber ||
+    !compliance.licenseState ||
+    !compliance.licenseDocument ||
+    !compliance.pharmacistRegistrationNumber ||
+    !compliance.licenseExpiry ||
+    new Date(compliance.licenseExpiry) <= new Date()
+  )) {
+    return res.status(400).json({ message: "A complete, current licence submission is required before approval" });
+  }
+  compliance.status = action === "approve" ? "verified" : "rejected";
+  compliance.reviewedAt = new Date();
+  compliance.reviewedBy = req.user._id;
+  compliance.rejectionReason = action === "reject" ? reason : null;
+  await shop.save();
+  await logActivity(req, action, "medicine_compliance", shopId, reason || null);
+  return res.json({ message: `Pharmacy licence ${action === "approve" ? "approved" : "rejected"}` });
+};
+
 const getPendingRiders = async (req, res) => {
   const riders = await riderModel.find({ isVerified: false, verificationStatus: { $ne: "rejected" } }).lean();
 
@@ -583,6 +616,7 @@ module.exports = {
   getPendingShops,
   getVerifiedShops,
   getShopDetails,
+  reviewMedicineCompliance,
   verifyShop,
   rejectShop,
   suspendShop,

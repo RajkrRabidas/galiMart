@@ -68,6 +68,11 @@ export const fetchAvailableRiderOrders = async () => {
   return response.data;
 };
 
+export const fetchMyRiderOrders = async () => {
+  const response = await api.get("/rider/order/current");
+  return response.data;
+};
+
 export default {
   fetchMyOrders,
   fetchShopOrders,
@@ -78,4 +83,5 @@ export default {
   updateRiderOrderStatus,
   updateRiderLocation,
   fetchAvailableRiderOrders,
+  fetchMyRiderOrders,
 };

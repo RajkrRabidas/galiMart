@@ -559,7 +559,7 @@ const CategoryShops = () => {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 8 }).map((_, index) => (
               <div key={index} className="overflow-hidden rounded-[22px] border border-[#EAE4D8] bg-white p-2">
-                <div className="h-36 animate-pulse rounded-[17px] bg-[#F1E9D9] sm:h-44" />
+                <div className="aspect-square animate-pulse rounded-[17px] bg-[#F1E9D9]" />
                 <div className="space-y-2 p-2">
                   <div className="h-3 w-2/3 animate-pulse rounded bg-[#F1E9D9]" />
                   <div className="h-4 w-1/2 animate-pulse rounded bg-[#F1E9D9]" />

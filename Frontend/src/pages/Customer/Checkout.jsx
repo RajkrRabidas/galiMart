@@ -40,7 +40,7 @@ const Checkout = () => {
   const selectedAddressId = selectedAddress?._id || selectedAddress?.id;
 
   const subTotal = cartItems.reduce((total, item) => {
-    const itemPrice = item.itemId?.price || item.price || 0;
+    const itemPrice = item.variantSnapshot?.price ?? item.itemId?.price ?? item.price ?? 0;
     const quantity = item.quantity || 1;
     return total + (itemPrice * quantity);
   }, 0);

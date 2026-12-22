@@ -3,159 +3,168 @@ import { Heart } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
 import AddToCartControl from "../Cart/AddToCartControl";
+import useWishlist from "../../hooks/useWishlist";
 
 const getId = (value) => {
   if (typeof value === "string") return value;
   return value?._id || value?.id || null;
 };
 
-const StoreProductCard = ({ product, shopId, cartHasDifferentShop = false }) => {
+const StoreProductCard = ({
+  product,
+  shopId,
+  cartHasDifferentShop = false,
+}) => {
   const navigate = useNavigate();
   const { addToCart, increaseQuantity, decreaseQuantity, cartItems, loading } = useCart();
-  const [isFavorite, setIsFavorite] = useState(false);
   const imageRef = useRef(null);
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [imageFailed, setImageFailed] = useState(false);
   const productId = getId(product);
+  const actualShopId = getId(shopId) || getId(product.shopId) || getId(product.shop);
+  const { isFavorite, toggleFavorite } = useWishlist(productId);
+  const categoryData = product.categoryData || {};
+  const variants = Array.isArray(categoryData.variants) ? categoryData.variants : [];
+  const selectedVariant = variants.find((variant) => String(variant.sku) === selectedVariantId) ||
+    variants.find((variant) => variant.available !== false && Number(variant.stock) > 0) || null;
   const cartItem = cartItems.find(
     (item) =>
       getId(item.itemId) === productId &&
-      (getId(item.shopId) || getId(item.itemId?.shopId)) === shopId,
+      (getId(item.shopId) || getId(item.itemId?.shopId)) === actualShopId &&
+      String(item.variantId || "") === String(selectedVariant?.sku || ""),
   );
   const quantity = cartItem?.quantity || 0;
-  const available = product.isAvailable !== false;
-  const unit = product.unit || product.measurementUnit || product.quantityUnit;
-  const price = Number(product.price);
-  const oldPrice = Number(product.oldPrice);
+  const hasDifferentShopCart = cartItems.some((item) => {
+    const cartShopId = getId(item.shopId) || getId(item.itemId?.shopId);
+    return Boolean(cartShopId && actualShopId && cartShopId !== actualShopId);
+  });
+  const available = product.isAvailable !== false &&
+    Boolean(actualShopId) &&
+    !cartHasDifferentShop &&
+    !hasDifferentShopCart &&
+    (variants.length
+      ? Boolean(selectedVariant && selectedVariant.available !== false && Number(selectedVariant.stock) > 0)
+      : !Number.isFinite(Number(product.stock)) || Number(product.stock) > 0);
+  const unit = categoryData.weight && categoryData.unit
+    ? `${categoryData.weight} ${categoryData.unit}`
+    : categoryData.packSize || categoryData.portionSize || categoryData.duration ||
+      product.unit || product.measurementUnit || product.quantityUnit;
+  const price = Number(selectedVariant?.price ?? product.price);
+  const oldPrice = Number(selectedVariant?.mrp ?? categoryData.mrp ?? product.mrp ?? product.oldPrice);
   const discountPercent =
     Number.isFinite(oldPrice) && oldPrice > price && Number.isFinite(price)
       ? Math.round(((oldPrice - price) / oldPrice) * 100)
       : 0;
-  const ratingValue = product.rating ?? product.averageRating;
-  const rating = Number(ratingValue);
-  const preparationTime =
-    product.preparationTimeMinutes ?? product.preparationTime ?? product.deliveryTimeMinutes;
+  const image = product.images?.[0] || product.image;
 
   const openDetails = () => {
-    navigate(`/product/${productId}?shopId=${shopId}`, {
-      state: { product, shopId },
+    const query = actualShopId ? `?shopId=${actualShopId}` : "";
+    navigate(`/product/${productId}${query}`, {
+      state: actualShopId ? { product, shopId: actualShopId } : { product },
     });
   };
 
   const handleAdd = async () => {
-    if (!productId || !available || cartHasDifferentShop) return false;
-    return addToCart({ ...product, _id: productId, shopId });
+    if (!productId || !available) return false;
+    return addToCart({ ...product, _id: productId, shopId: actualShopId }, 1, selectedVariant);
   };
 
   return (
-    <article className="overflow-hidden rounded-[20px] border border-[#EAE4D8] bg-white shadow-[0_8px_24px_rgba(38,53,42,0.06)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgba(38,53,42,0.12)]">
-      <div className="relative aspect-[4/3] overflow-hidden bg-[#F1E9D9]">
+    <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[#EAE4D8] bg-white shadow-[0_5px_16px_rgba(23,59,37,0.07)] transition-shadow hover:shadow-[0_10px_24px_rgba(23,59,37,0.12)]">
+      <div className="relative aspect-square shrink-0 overflow-hidden bg-[#FFF9ED]">
         <button
           type="button"
           onClick={openDetails}
           aria-label={`View ${product.name} details`}
           className="block h-full w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#173B25]"
         >
-          {product.image ? (
+          {image && !imageFailed ? (
             <img
               ref={imageRef}
-              src={product.image}
+              src={image}
               alt={product.name || "Store product"}
               loading="lazy"
-              className={`h-full w-full object-cover transition duration-300 hover:scale-[1.03] ${
-                available ? "" : "brightness-75"
-              }`}
+              onError={() => setImageFailed(true)}
+              className="h-full w-full object-cover transition duration-300 hover:scale-[1.03]"
             />
           ) : (
-            <span className="grid h-full place-items-center text-sm text-[#778276]">
+            <span className="grid h-full place-items-center px-3 text-center text-xs text-[#778276]">
               Product image unavailable
             </span>
           )}
         </button>
-        {!available && (
-          <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#778276]">
-            Out of stock
-          </span>
-        )}
-        {discountPercent > 0 && available && (
-          <span className="absolute left-3 top-3 rounded-full bg-[#F59E0B] px-2.5 py-1 text-[10px] font-black text-[#26352A]">
+        {discountPercent > 0 && (
+          <span className="absolute left-2 top-2 rounded-full bg-[#F59E0B] px-2 py-1 text-[10px] font-extrabold text-[#173B25]">
             {discountPercent}% OFF
           </span>
         )}
         <button
           type="button"
-          onClick={() => setIsFavorite((current) => !current)}
+          onClick={toggleFavorite}
           aria-label={isFavorite ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
           aria-pressed={isFavorite}
-          className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/95 text-[#26352A] shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#173B25]"
+          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/95 text-[#173B25] shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#173B25]"
         >
-          <Heart
-            size={18}
-            className={isFavorite ? "fill-[#E85D26] text-[#E85D26]" : ""}
-          />
+          <Heart size={16} className={isFavorite ? "fill-[#F59E0B] text-[#F59E0B]" : ""} />
         </button>
       </div>
 
-      <div className="p-3.5 sm:p-4">
-        {product.category && (
-          <p className="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-[#778276]">
-            {product.category}
-          </p>
-        )}
+      <div className="flex flex-1 flex-col p-2.5 sm:p-3">
         <button
           type="button"
           onClick={openDetails}
-          className="mt-1 block w-full truncate text-left text-sm font-extrabold text-[#26352A] hover:text-[#173B25] focus:outline-none focus-visible:underline sm:text-base"
+          className="line-clamp-2 min-h-10 w-full text-left text-sm font-bold leading-5 text-[#173B25] hover:text-[#245536] focus:outline-none focus-visible:underline sm:text-[15px]"
         >
           {product.name}
         </button>
-        {(Number.isFinite(rating) && rating > 0 || preparationTime != null) && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-semibold text-[#778276]">
-            {Number.isFinite(rating) && rating > 0 && (
-              <span className="inline-flex items-center gap-1">
-                <span className="text-[#F59E0B]">★</span>
-                {rating.toFixed(1)}
-              </span>
-            )}
-            {preparationTime != null && preparationTime !== "" && (
-              <span>{typeof preparationTime === "number" ? `${preparationTime} min` : preparationTime}</span>
-            )}
-          </div>
+        {unit && <p className="mt-1 min-h-4 truncate text-[11px] text-[#778276]">{unit}</p>}
+        {variants.length > 0 && (
+          <label className="mt-1.5 block">
+            <span className="sr-only">Choose size and colour for {product.name}</span>
+            <select
+              value={selectedVariant?.sku || ""}
+              onChange={(event) => setSelectedVariantId(event.target.value)}
+              className="h-8 w-full rounded-lg border border-[#EAE4D8] bg-white px-2 text-[11px] text-[#26352A] focus:border-[#173B25] focus:outline-none"
+            >
+              {variants.map((variant) => (
+                <option
+                  key={variant.sku}
+                  value={variant.sku}
+                  disabled={variant.available === false || Number(variant.stock) < 1}
+                >
+                  {[variant.size, variant.colour].filter(Boolean).join(" · ") || variant.sku}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
-        {product.description && (
-          <p className="mt-1 line-clamp-2 min-h-9 text-xs leading-5 text-[#778276]">
-            {product.description}
-          </p>
-        )}
-
-        <div className="mt-3 flex items-end justify-between gap-2">
+        <div className="mt-auto flex items-end justify-between gap-1.5 pt-2">
           <div className="min-w-0">
-            <p className="text-lg font-black text-[#173B25]">
-              {Number.isFinite(price) ? `₹${price.toLocaleString("en-IN")}` : "Price unavailable"}
-            </p>
-            {discountPercent > 0 && (
-              <p className="text-[11px] text-[#778276] line-through">
-                ₹{oldPrice.toLocaleString("en-IN")}
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+              <p className="text-base font-black leading-5 text-[#173B25]">
+                {Number.isFinite(price) ? `₹${price.toLocaleString("en-IN")}` : "Price unavailable"}
               </p>
-            )}
-            {unit && <p className="truncate text-[11px] text-[#778276]">per {unit}</p>}
+              {discountPercent > 0 && (
+                <p className="text-[11px] text-[#778276] line-through">
+                  ₹{oldPrice.toLocaleString("en-IN")}
+                </p>
+              )}
+            </div>
           </div>
 
           <AddToCartControl
             quantity={quantity}
             productName={product.name}
-            thumbnailSrc={product.image}
+            thumbnailSrc={image}
             thumbnailRef={imageRef}
+            compact
             disabled={loading || !available}
-            addDisabled={cartHasDifferentShop || !Number.isFinite(price)}
+            addDisabled={!Number.isFinite(price)}
             onAdd={handleAdd}
-            onDecrease={() => decreaseQuantity(getId(cartItem?.itemId) || productId)}
-            onIncrease={() => increaseQuantity(getId(cartItem?.itemId) || productId)}
+            onDecrease={() => decreaseQuantity(getId(cartItem?.itemId) || productId, selectedVariant?.sku)}
+            onIncrease={() => increaseQuantity(getId(cartItem?.itemId) || productId, selectedVariant?.sku)}
           />
         </div>
-        {cartHasDifferentShop && quantity === 0 && available && (
-          <p className="mt-2 text-[10px] leading-4 text-[#778276]">
-            Clear your other store’s cart before adding this item.
-          </p>
-        )}
       </div>
     </article>
   );

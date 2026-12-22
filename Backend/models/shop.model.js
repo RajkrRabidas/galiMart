@@ -71,6 +71,18 @@ const shopSchema = new mongoose.Schema({
         enum: ["groceries", "restaurants", "fashion", "medicine", "electronics", "services"],
         required: true,
     },
+    medicineCompliance: {
+        licenseType: { type: String, enum: ["Form 20", "Form 21", "Form 20 and Form 21"], trim: true },
+        licenseNumber: { type: String, trim: true },
+        licenseState: { type: String, trim: true },
+        licenseExpiry: { type: Date },
+        pharmacistRegistrationNumber: { type: String, trim: true },
+        licenseDocument: { type: String },
+        status: { type: String, enum: ["not_submitted", "pending", "verified", "rejected"], default: "not_submitted" },
+        reviewedAt: { type: Date },
+        reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        rejectionReason: { type: String, trim: true },
+    },
 },{timestamps: true});
 
 shopSchema.index({ autoLocation: '2dsphere' });

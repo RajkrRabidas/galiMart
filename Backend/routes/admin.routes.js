@@ -19,6 +19,7 @@ router.get('/activity-logs', isAuth, isAdmin, controller.getActivityLogs);
 router.get('/pending-shops', isAuth, isAdmin, controller.getPendingShops);
 router.get('/verified-shops', isAuth, isAdmin, controller.getVerifiedShops);
 router.get('/shops/:shopId', isAuth, isAdmin, controller.getShopDetails);
+router.patch('/shops/:shopId/medicine-compliance', isAuth, isAdmin, controller.reviewMedicineCompliance);
 router.post('/verify-shop/:shopId', isAuth, isAdmin, controller.verifyShop);
 router.post('/reject-shop/:shopId', isAuth, isAdmin, controller.rejectShop);
 router.patch('/shops/:shopId/suspension', isAuth, isAdmin, controller.suspendShop);

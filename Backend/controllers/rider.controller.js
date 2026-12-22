@@ -9,7 +9,7 @@ const addShopDetails = async (orders) => {
   const shopIds = [...new Set(orders.map((order) => order.shopId).filter(Boolean))];
   if (shopIds.length === 0) return orders;
 
-  const shops = await Shop.find({ _id: { $in: shopIds } }).select("phone autoLocation").lean();
+  const shops = await Shop.find({ _id: { $in: shopIds } }).select("name phone autoLocation").lean();
   const shopById = new Map(shops.map((shop) => [shop._id.toString(), shop]));
 
   return orders.map((order) => {
@@ -22,12 +22,34 @@ const addShopDetails = async (orders) => {
         ? { lat: shopCoordinates[1], lng: shopCoordinates[0] }
         : null);
 
+    const assigned = Boolean(data.riderId);
     return {
-      ...data,
-      shopPhone: data.shopPhone || (shop?.phone ? String(shop.phone) : null),
+      _id: data._id,
+      status: data.status,
+      createdAt: data.createdAt,
+      shopId: String(data.shopId),
+      shopName: data.shopName || shop?.name || "Store",
       pickupAddress: data.pickupAddress || shop?.autoLocation?.formattedAddress || null,
+      pickupInstructions: data.pickupInstructions || null,
       pickupLocation,
       shopLocation: data.shopLocation || pickupLocation,
+      ...(assigned ? {
+        shopPhone: data.shopPhone || (shop?.phone ? String(shop.phone) : null),
+        customerName: data.deliveryAddress?.fullName || "Customer",
+        customerPhone: data.deliveryAddress?.phoneNumber || (data.deliveryAddress?.mobile ? String(data.deliveryAddress.mobile) : null),
+        deliveryAddress: data.deliveryAddress,
+        deliveryInstructions: data.deliveryInstructions || data.deliveryAddress?.landmark || null,
+      } : {}),
+      items: assigned ? (data.items || []).map((item) => ({
+        name: item.name,
+        image: item.image,
+        quantity: item.quantity,
+        variant: item.variant || null,
+      })) : [],
+      paymentMethod: assigned ? data.paymentMethod : undefined,
+      cashToCollect: assigned && data.paymentMethod === "cod" && data.paymentStatus !== "paid"
+        ? data.customerPayable || data.totalAmount
+        : null,
     };
   });
 };
@@ -307,9 +329,10 @@ const acceptOrder = async (req, res) => {
     });
   }
 
-  const rider = await Rider.findOne({
+  let rider = await Rider.findOne({
     userId: riderUserId,
     isAvailable: true,
+    isVerified: true,
   });
 
   if (!rider) {
@@ -329,28 +352,37 @@ const acceptOrder = async (req, res) => {
         .json({ message: "You already have an active order" });
     }
 
-    const order = await orderModel.findById(orderId);
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
-    }
-
-    if (order.riderId) {
-      return res.status(400).json({ message: "Order already assigned" });
-    }
-
-    order.riderId = rider._id.toString();
-    order.riderName = rider.name;
-    order.riderPhone = rider.phoneNumber;
-    order.status = "rider_assigned";
-    await order.save();
-
-    const [enrichedOrder] = await addShopDetails([order]);
-
-    await Rider.findOneAndUpdate(
-      { userId: riderUserId, isAvailable: true },
+    rider = await Rider.findOneAndUpdate(
+      { _id: rider._id, isAvailable: true, isVerified: true },
       { isAvailable: false },
       { returnDocument: "after" },
     );
+    if (!rider) return res.status(409).json({ message: "Rider is no longer available" });
+
+    const order = await orderModel.findOneAndUpdate(
+      {
+        _id: orderId,
+        riderId: null,
+        status: "ready_for_rider",
+        $or: [
+          { paymentStatus: "paid" },
+          { paymentMethod: "cod", paymentStatus: "pending" },
+        ],
+      },
+      {
+        riderId: rider._id.toString(),
+        riderName: rider.name,
+        riderPhone: rider.phoneNumber,
+        status: "rider_assigned",
+      },
+      { returnDocument: "after" },
+    );
+    if (!order) {
+      await Rider.updateOne({ _id: rider._id }, { isAvailable: true });
+      return res.status(409).json({ message: "Order is no longer available for assignment" });
+    }
+
+    const [enrichedOrder] = await addShopDetails([order]);
 
     // Emit socket event to notify all connected riders that this order is taken
     // Broadcast to all clients so any rider viewing the available orders list will see it removed
@@ -365,7 +397,6 @@ const acceptOrder = async (req, res) => {
   } catch (error) {
     res.status(400).json({
       message: "Error accepting order",
-      error: error.message,
     });
   }
 };
@@ -386,10 +417,8 @@ const fetchMyCrrentOrder = async (req, res) => {
   try {
     const orders = await orderModel
       .find({
-        riderId: {
-          $in: [rider._id.toString(), rider.userId.toString()],
-        },
-        status: { $ne: "delivered" },
+        riderId: rider._id.toString(),
+        status: { $nin: ["delivered", "cancelled"] },
       })
       .sort({ createdAt: -1 });
 
@@ -412,6 +441,7 @@ const fetchAvailableOrders = async (req, res) => {
   if (!rider) {
     return res.status(404).json({ message: "rider not found" });
   }
+  if (!rider.isAvailable) return res.json({ orders: [] });
 
   const orders = await orderModel
     .find({
@@ -458,12 +488,12 @@ const updateOrderStatus = async (req, res) => {
       emitRealtimeEvent({
         event: "order:rider_assigned",
         room: `shop:${order.shopId}`,
-        payload: order,
+        payload: { orderId: order._id, status: order.status },
       });
       emitRealtimeEvent({
         event: "order:rider_assigned",
         room: `user:${order.userId}`,
-        payload: order,
+        payload: { orderId: order._id, status: order.status },
       });
       const [enrichedOrder] = await addShopDetails([order]);
       return res.json({ message: "Order status updated successfully", order: enrichedOrder });
@@ -479,15 +509,16 @@ const updateOrderStatus = async (req, res) => {
       order.status = "delivered";
       if (order.paymentMethod === "cod") order.paymentStatus = "paid";
       await order.save();
+      await Rider.updateOne({ _id: rider._id }, { isAvailable: true });
       emitRealtimeEvent({
         event: "order:rider_assigned",
         room: `shop:${order.shopId}`,
-        payload: order,
+        payload: { orderId: order._id, status: order.status },
       });
       emitRealtimeEvent({
         event: "order:rider_assigned",
         room: `user:${order.userId}`,
-        payload: order,
+        payload: { orderId: order._id, status: order.status },
       });
       const [enrichedOrder] = await addShopDetails([order]);
       return res.json({ message: "Order status updated successfully", order: enrichedOrder });

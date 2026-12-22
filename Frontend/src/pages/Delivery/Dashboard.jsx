@@ -344,7 +344,7 @@ const Dashboard = () => {
     if (!currentOrder?._id) return;
 
     if (currentOrder.status === "picked_up" && currentOrder.paymentMethod === "cod") {
-      const amount = Number(currentOrder.totalAmount || 0).toLocaleString("en-IN");
+      const amount = Number(currentOrder.cashToCollect || 0).toLocaleString("en-IN");
       if (!window.confirm(`Confirm you collected ₹${amount} in cash from the customer?`)) return;
     }
 
@@ -353,7 +353,7 @@ const Dashboard = () => {
       const cashCollected =
         currentOrder.paymentMethod === "cod" && currentOrder.status === "picked_up";
       const response = await updateRiderOrderStatus(currentOrder._id, { cashCollected });
-      setCurrentOrder(response.order || null);
+      setCurrentOrder(response.order?.status === "delivered" ? null : response.order || null);
       toast.success(
         response.order?.status === "delivered"
           ? "Delivery completed"
@@ -586,11 +586,11 @@ const ActiveDelivery = ({ order, onAdvance, updating }) => {
   const shopPhone = order.shopPhone || order.shop?.phone;
   return <article className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-emerald-100">
     <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-bold text-emerald-700"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Delivery in progress</div><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-700">{order.status?.replaceAll("_", " ")}</span></div>
-    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><SummaryStat label="Total price" value={formatMoney(order.totalAmount)} /><SummaryStat label="Your earning" value={formatMoney(order.riderAmount)} accent /><SummaryStat label="Distance" value={`${order.riderDistance ?? "—"} km`} /><SummaryStat label="Order" value={shortId(order._id || order.orderId)} /></div>
+    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><SummaryStat label="Payment" value={order.cashToCollect > 0 ? formatMoney(order.cashToCollect) : "Prepaid"} accent={order.cashToCollect > 0} /><SummaryStat label="Items" value={(order.items || []).reduce((count, item) => count + Number(item.quantity || 0), 0)} /><SummaryStat label="Distance" value={`${order.riderDistance ?? "—"} km`} /><SummaryStat label="Order" value={shortId(order._id || order.orderId)} /></div>
     <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-stretch"><LocationCard icon={<Store size={17} />} label="Pickup from shop" name={order.shopName || "Shop"} address={order.pickupAddress || "Pickup location available in navigation"} phone={shopPhone} phoneLabel="Call shopkeeper" /><div className="hidden items-center justify-center text-emerald-500 md:flex"><ArrowRight size={20} /></div><LocationCard icon={<MapPin size={17} />} label="Drop to customer" name={order.deliveryAddress?.fullName || "Customer"} address={dropAddress || "Address unavailable"} phone={customerPhone} phoneLabel="Call customer" /></div>
     <div className="mt-5 flex items-center justify-between gap-2">{stages.map((stage, index) => <div key={stage.status} className="flex items-center gap-2"><div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${index <= currentIndex ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-400"}`}>{index < currentIndex ? <Check size={14} /> : index + 1}</div>{index < stages.length - 1 && <div className={`h-px w-5 sm:w-10 ${index < currentIndex ? "bg-emerald-500" : "bg-slate-200"}`} />}</div>)}</div>
     <div className="mt-4 flex items-center justify-end text-xs text-slate-500"><MapsLink order={order} label="Navigate to drop" /></div>
-    {order.paymentMethod === "cod" && order.status === "picked_up" && <p className="mt-5 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">Collect {formatMoney(order.totalAmount)} from the customer before completing this delivery.</p>}
+    {order.paymentMethod === "cod" && order.status === "picked_up" && order.cashToCollect > 0 && <p className="mt-5 rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">Collect {formatMoney(order.cashToCollect)} from the customer before completing this delivery.</p>}
     {nextLabel && <button onClick={onAdvance} disabled={updating} className="mt-5 w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60">{updating ? "Updating..." : order.paymentMethod === "cod" && order.status === "picked_up" ? "Confirm cash & complete delivery" : nextLabel}</button>}
   </article>;
 };

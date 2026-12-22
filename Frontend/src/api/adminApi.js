@@ -41,6 +41,8 @@ export const getShopDetails = async (shopId) => {
   const response = await api.get(`/admin/shops/${shopId}`);
   return response.data?.shop;
 };
+export const reviewMedicineCompliance = async (shopId, action, reason = "") =>
+  (await api.patch(`/admin/shops/${shopId}/medicine-compliance`, { action, reason })).data;
 
 export const getPendingRiders = async () => {
   const response = await api.get("/admin/pending-riders");

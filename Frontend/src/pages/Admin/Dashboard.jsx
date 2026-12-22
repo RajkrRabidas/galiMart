@@ -30,6 +30,7 @@ import {
   unverifyShop,
   verifyRider,
   verifyShop,
+  reviewMedicineCompliance,
 } from "../../api/adminApi";
 
 const getId = (item) => item?._id || item?.id;
@@ -81,7 +82,7 @@ const DetailRow = ({ label, value }) => (
   </div>
 );
 
-const ApplicationDetails = ({ application, onClose, onVerify, onReject, onUnverify, onSuspend, verifying }) => {
+const ApplicationDetails = ({ application, onClose, onVerify, onReject, onUnverify, onSuspend, onReviewMedicine, medicineReviewing, verifying }) => {
   if (!application) return null;
 
   const { item, type } = application;
@@ -116,6 +117,15 @@ const ApplicationDetails = ({ application, onClose, onVerify, onReject, onUnveri
               <DetailRow label="Description" value={item.description} />
               <DetailRow label="Address" value={item.autoLocation?.formattedAddress} />
               <DetailRow label="Status" value={item.status} />
+              {item.shopType === "medicine" && <>
+                <DetailRow label="Drug licence type" value={item.medicineCompliance?.licenseType} />
+                <DetailRow label="Drug licence number" value={item.medicineCompliance?.licenseNumber} />
+                <DetailRow label="Issuing state / union territory" value={item.medicineCompliance?.licenseState} />
+                <DetailRow label="Licence expiry" value={item.medicineCompliance?.licenseExpiry ? new Date(item.medicineCompliance.licenseExpiry).toLocaleDateString("en-IN") : ""} />
+                <DetailRow label="Registered pharmacist number" value={item.medicineCompliance?.pharmacistRegistrationNumber} />
+                <DetailRow label="Pharmacy review status" value={item.medicineCompliance?.status} />
+                {item.medicineCompliance?.rejectionReason && <DetailRow label="Pharmacy rejection reason" value={item.medicineCompliance.rejectionReason} />}
+              </>}
             </>
           ) : (
             <>
@@ -137,6 +147,18 @@ const ApplicationDetails = ({ application, onClose, onVerify, onReject, onUnveri
           </div>
         </div>
 
+        {isShop && item.shopType === "medicine" && item.medicineCompliance?.status === "pending" && (
+          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <p className="font-semibold text-amber-950">Pharmacy licence review</p>
+            <p className="mt-1 text-sm text-amber-900">Confirm licence scope, current validity, and pharmacist registration against the issuing authority before approving. The uploaded document is available below.</p>
+            {item.medicineCompliance.licenseDocument && <a href={item.medicineCompliance.licenseDocument} target="_blank" rel="noreferrer" className="mt-3 inline-flex font-semibold text-emerald-800 underline">Open submitted drug licence</a>}
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+              <button type="button" disabled={medicineReviewing} onClick={() => onReviewMedicine(id, "reject")} className="flex-1 rounded-xl border border-red-200 px-4 py-3 font-semibold text-red-700 disabled:opacity-60">Reject licence</button>
+              <button type="button" disabled={medicineReviewing} onClick={() => onReviewMedicine(id, "approve")} className="flex-1 rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white disabled:opacity-60">{medicineReviewing ? "Reviewing..." : "Approve pharmacy licence"}</button>
+            </div>
+          </div>
+        )}
+
         <div className="mt-7 flex flex-col gap-3 sm:flex-row">
           {phone && <a href={`tel:${phone}`} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-600 px-4 py-3 font-semibold text-emerald-700 hover:bg-emerald-50"><Phone size={18} /> Call applicant</a>}
           {verified ? (
@@ -156,7 +178,7 @@ const ApplicationDetails = ({ application, onClose, onVerify, onReject, onUnveri
   );
 };
 
-const AdminTools = ({ overview, users, orders, complaints, logs, search, setSearch, orderStatus, setOrderStatus, onUserStatus, onComplaintStatus, onSuspend }) => {
+const AdminTools = ({ overview, users, orders, complaints, logs, search, setSearch, orderStatus, setOrderStatus, onUserStatus, onComplaintStatus }) => {
   const [tab, setTab] = useState("overview");
   const [payoutQueue, setPayoutQueue] = useState(null);
   const [payoutLoading, setPayoutLoading] = useState(false);
@@ -381,6 +403,23 @@ const Dashboard = () => {
     } catch (error) { toast.error(error.response?.data?.message || "Rejection failed"); } finally { setVerifying(""); }
   };
 
+  const handleReviewMedicine = async (id, action) => {
+    const reason = action === "reject" ? window.prompt("Why are you rejecting this pharmacy licence?") : "";
+    if (action === "reject" && !reason?.trim()) return;
+    setVerifying(`medicine:${id}`);
+    try {
+      await reviewMedicineCompliance(id, action, reason || "");
+      setApplication((current) => current && current.type === "shop" && getId(current.item) === id
+        ? { ...current, item: { ...current.item, medicineCompliance: { ...current.item.medicineCompliance, status: action === "approve" ? "verified" : "rejected", rejectionReason: reason || null } } }
+        : current);
+      toast.success(`Pharmacy licence ${action === "approve" ? "approved" : "rejected"}`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Pharmacy licence review failed");
+    } finally {
+      setVerifying("");
+    }
+  };
+
   const handleUserStatus = async (user) => {
     const blocked = !user.isBlocked;
     const reason = blocked ? window.prompt("Block reason:") : "";
@@ -515,6 +554,8 @@ const Dashboard = () => {
         onReject={handleReject}
         onUnverify={handleUnverify}
         onSuspend={handleSuspend}
+        onReviewMedicine={handleReviewMedicine}
+        medicineReviewing={application ? verifying === `medicine:${getId(application.item)}` : false}
         verifying={application ? verifying === `${application.type}:${getId(application.item)}` : false}
       />
       <AdminTools overview={overview} users={users} orders={orders} complaints={complaints} logs={logs} search={search} setSearch={setSearch} orderStatus={orderStatus} setOrderStatus={setOrderStatus} onUserStatus={handleUserStatus} onComplaintStatus={handleComplaintStatus} />

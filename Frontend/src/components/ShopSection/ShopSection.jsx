@@ -25,11 +25,11 @@ const ShopSection = ({ shops: propShops, loading: propLoading }) => {
       </div>
 
       {loading ? (
-        <div className="mt-6 flex gap-4 overflow-hidden" aria-label="Loading nearby stores">
-          {Array.from({ length: 3 }, (_, index) => (
-            <div key={index} className="min-w-55 animate-pulse overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="h-40 bg-slate-200" />
-              <div className="space-y-3 p-4">
+        <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4" aria-label="Loading nearby stores">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="animate-pulse overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="h-28 bg-slate-200 sm:h-36 lg:h-40" />
+              <div className="space-y-3 p-3 sm:p-4">
                 <div className="h-4 w-3/4 rounded bg-slate-200" />
                 <div className="h-3 w-full rounded bg-slate-100" />
                 <div className="h-6 w-2/3 rounded bg-slate-100" />
@@ -52,7 +52,7 @@ const ShopSection = ({ shops: propShops, loading: propLoading }) => {
           </p>
         </motion.div>
       ) : (
-        <div className="mt-6 flex gap-4 overflow-x-auto pb-2 scrollbar-hide snap-x snap-mandatory">
+        <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {shops.map((shop, index) => (
             <motion.div
               key={shop._id}
@@ -60,7 +60,7 @@ const ShopSection = ({ shops: propShops, loading: propLoading }) => {
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.35, delay: index * 0.07 }}
-              className="snap-start"
+              className="min-w-0"
             >
               <ShopCard shop={shop} />
             </motion.div>

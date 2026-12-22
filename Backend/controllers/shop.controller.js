@@ -461,6 +461,7 @@ const getNearByShop = asyncHandler(async (req, res) => {
         query,
       },
     },
+    { $project: { medicineCompliance: 0 } },
     {
       $sort: {
         isOpen: -1,
@@ -514,13 +515,54 @@ const verifyShop = asyncHandler(async (req, res) => {
 });
 
 const fetchSingleShop = asyncHandler(async (req, res) => {
-  const shop = await shopModel.findById(req.params.id);
+  const shop = await shopModel.findById(req.params.id).select("-medicineCompliance");
 
   if (!shop) {
     return res.status(404).json({ message: "Shop not found" });
   }
 
   res.json({ success: true, shop });
+});
+
+const submitMedicineCompliance = asyncHandler(async (req, res) => {
+  const shop = await shopModel.findOne({ ownerId: req.user._id });
+  if (!shop) return sendError(res, 404, SHOP_NOT_FOUND);
+  if (shop.shopType !== "medicine") return sendError(res, 400, "Only medicine shops can submit pharmacy licence information");
+
+  const { licenseType, licenseNumber, licenseState, licenseExpiry, pharmacistRegistrationNumber } = req.body;
+  if (!["Form 20", "Form 21", "Form 20 and Form 21"].includes(licenseType)) return sendError(res, 400, "Select a valid retail drug licence type");
+  if (!String(licenseNumber || "").trim()) return sendError(res, 400, "Drug licence number is required");
+  if (!String(licenseState || "").trim()) return sendError(res, 400, "Licence issuing state or union territory is required");
+  if (!String(pharmacistRegistrationNumber || "").trim()) return sendError(res, 400, "Registered pharmacist number is required");
+  const expiry = new Date(licenseExpiry);
+  if (!licenseExpiry || Number.isNaN(expiry.getTime()) || expiry <= new Date()) return sendError(res, 400, "A current, unexpired drug licence is required");
+
+  const file = req.file;
+  if (file && (
+    !["image/png", "image/jpeg", "image/webp", "application/pdf"].includes(file.mimetype) ||
+    file.size > 10 * 1024 * 1024
+  )) return sendError(res, 400, "Licence documents must be PNG, JPG, WEBP, or PDF files no larger than 10 MB");
+  let licenseDocument = shop.medicineCompliance?.licenseDocument;
+  if (file) licenseDocument = await uploadCloudinary(file);
+  if (!licenseDocument) return sendError(res, 400, "Upload a copy of the pharmacy drug licence");
+
+  shop.medicineCompliance = {
+    licenseType,
+    licenseNumber: String(licenseNumber).trim(),
+    licenseState: String(licenseState).trim(),
+    licenseExpiry: expiry,
+    pharmacistRegistrationNumber: String(pharmacistRegistrationNumber).trim(),
+    licenseDocument,
+    status: "pending",
+    reviewedAt: null,
+    reviewedBy: null,
+    rejectionReason: null,
+  };
+  await shop.save();
+  await clearPattern(`shop:owner:${String(req.user._id)}`);
+  return sendSuccess(res, 200, "Pharmacy licence submitted for admin review", {
+    status: shop.medicineCompliance.status,
+  });
 });
 
 module.exports = {
@@ -535,4 +577,5 @@ module.exports = {
   requestMySellerPayout,
   fetchSingleShop,
   verifyShop,
+  submitMedicineCompliance,
 };

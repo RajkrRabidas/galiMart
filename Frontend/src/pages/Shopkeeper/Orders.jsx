@@ -410,11 +410,14 @@ const Orders = () => {
                   <div className="mt-4 space-y-2 border-t border-slate-200 pt-4">
                     {visibleItems.map((item) => (
                       <div key={`${order._id}-${item.itemId || item.name || item._id}`} className="flex items-center justify-between gap-4 text-sm text-slate-700">
-                        <span className="flex items-center gap-2">
-                          <span className="font-medium text-slate-800">{item.quantity || 1} ×</span>
-                          <span className="truncate">{item.name || "Item"}</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                          {item.image && <img src={item.image} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />}
+                          <span className="min-w-0">
+                            <span className="block truncate"><span className="font-medium text-slate-800">{item.quantity || 1} ×</span> {item.name || "Item"}</span>
+                            {item.variant && <span className="block text-xs text-slate-500">{[item.variant.size, item.variant.colour, item.variant.sku].filter(Boolean).join(" · ")}</span>}
+                          </span>
                         </span>
-                        <span className="font-medium text-slate-800">{formatMoney(item.total ?? item.price * (item.quantity || 1))}</span>
+                        <span className="shrink-0 font-medium text-slate-800">{formatMoney(item.total ?? item.price * (item.quantity || 1))}</span>
                       </div>
                     ))}
 
@@ -496,6 +499,19 @@ const Orders = () => {
                             <p className="mt-1 font-medium text-slate-800">{order.deliveryAddress.formattedAddress}</p>
                           </div>
                         )}
+                        {order.pickupAddress && (
+                          <div className="sm:col-span-2">
+                            <p className="text-[11px] uppercase tracking-wide text-slate-500">Pickup address</p>
+                            <p className="mt-1 font-medium text-slate-800">{order.pickupAddress}</p>
+                            {order.pickupInstructions && <p className="mt-1 text-xs text-slate-500">Pickup instructions: {order.pickupInstructions}</p>}
+                          </div>
+                        )}
+                        {order.deliveryInstructions && (
+                          <div className="sm:col-span-2">
+                            <p className="text-[11px] uppercase tracking-wide text-slate-500">Delivery instructions</p>
+                            <p className="mt-1 font-medium text-slate-800">{order.deliveryInstructions}</p>
+                          </div>
+                        )}
                       </div>
 
                       <div className="mt-4 border-t border-slate-200 pt-4">
@@ -503,8 +519,9 @@ const Orders = () => {
                         <div className="space-y-2">
                           {readableItems.map((item) => (
                             <div key={`${order._id}-detail-${item.itemId || item.name}`} className="flex items-center justify-between gap-4 text-sm">
-                              <span className="text-slate-700">
-                                {item.quantity || 1} × {item.name || "Item"}
+                              <span className="flex items-center gap-3 text-slate-700">
+                                {item.image && <img src={item.image} alt="" className="h-12 w-12 rounded-lg object-cover" />}
+                                <span>{item.quantity || 1} × {item.name || "Item"}{item.variant && <span className="mt-1 block text-xs text-slate-500">{[item.variant.size, item.variant.colour, item.variant.sku].filter(Boolean).join(" · ")}</span>}</span>
                               </span>
                               <span className="font-medium text-slate-900">{formatMoney(item.total ?? item.price * (item.quantity || 1))}</span>
                             </div>

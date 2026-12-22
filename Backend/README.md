@@ -32,6 +32,41 @@ credits. The failed OTP is discarded, and the normal OTP cooldown remains in
 effect. Do not log or share full Axios errors because they may include the SMS
 API key, phone number, and OTP.
 
+## Seller category listings
+
+Sellers create listings through `POST /api/items/new-menu` with listing images
+and JSON `categoryData`. The server loads the authenticated seller's shop and
+uses its stored `shopType`; client-supplied shop types and verification flags
+are ignored. The shop must be approved and verified to create drafts or publish.
+`GET /api/items/my-listings` returns the authenticated seller's products,
+restaurant menu items, and services (including drafts). Drafts can be published
+with `PATCH /api/items/publish/:id`, which repeats the server-side verification
+checks. Public shop listing responses omit drafts.
+
+Product and restaurant menu documents retain the existing `MenuItem` fields
+used by cart and order flows, with category fields grouped in `categoryData`.
+Services use a separate `ServiceListing` collection so service pricing and
+availability are not modeled as stock inventory.
+
+Before deploying variant-aware carts to a database that already has cart data,
+run `npm run migrate:cart-variants` from `Backend` with its normal `MONGO_URI`
+configured. This replaces only the legacy unique cart index (user/shop/item)
+with the variant-aware index; run it once before deploying the new backend.
+
+Medicine shops must submit their retail drug licence type, number, issuing
+state/union territory, expiry, registered pharmacist number, and licence
+document through `PUT /api/shops/medicine-compliance`. An admin must review and
+approve the submission through
+`PATCH /api/admin/shops/:shopId/medicine-compliance` before medicine listings
+can be created or published. The server checks that the licence has not expired
+when listings are created, published, publicly fetched, and ordered. This
+workflow is a platform verification gate, not a substitute for checking current
+state-specific requirements or obtaining professional regulatory advice.
+Schedule X and unclassified drugs are intentionally excluded until their
+licence and dispensing controls are implemented. Schedule H/H1 items must be
+marked prescription-required; checkout blocks those items until prescription
+verification is available.
+
 ## Payout details encryption
 
 The backend requires `PAYMENT_DETAILS_ENCRYPTION_KEY` to encrypt shop and rider
