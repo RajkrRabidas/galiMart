@@ -44,6 +44,26 @@ export const retryRiderAssignment = async (orderId) => {
   return response.data;
 };
 
+export const cancelOrder = async (orderId, { reason, note = "" }) => {
+  const response = await api.post(`/orders/${orderId}/cancel`, { reason, note });
+  return response.data;
+};
+
+export const requestOrderReturn = async (orderId, { reason, note = "" }) => {
+  const response = await api.post(`/orders/${orderId}/return`, { reason, note });
+  return response.data;
+};
+
+export const withdrawOrderReturn = async (orderId) => {
+  const response = await api.delete(`/orders/${orderId}/return`);
+  return response.data;
+};
+
+export const respondToReturnRequest = async (orderId, { action, note = "" }) => {
+  const response = await api.put(`/orders/${orderId}/return`, { action, note });
+  return response.data;
+};
+
 export const acceptRiderOrder = async (orderId) => {
   const response = await api.post(`/rider/accept/${orderId}`);
   return response.data;
@@ -79,6 +99,10 @@ export default {
   fetchOrderDetails,
   updateOrderStatus,
   retryRiderAssignment,
+  cancelOrder,
+  requestOrderReturn,
+  withdrawOrderReturn,
+  respondToReturnRequest,
   acceptRiderOrder,
   updateRiderOrderStatus,
   updateRiderLocation,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, LoaderCircle, MapPin, Pencil, Plus, Star, Trash2 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../../api/axios";
 import { useAuth } from "../../context/AuthContext";
@@ -43,6 +43,9 @@ const getPhoneDigits = (address) => String(address.phoneNumber || address.mobile
 
 const Addresses = () => {
   const { user, profile } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const returnTo = location.state?.from === "/checkout" ? "/checkout" : null;
   const [addresses, setAddresses] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -98,6 +101,22 @@ const Addresses = () => {
     return Object.keys(errors).length === 0;
   };
 
+  const returnToCheckout = () => {
+    if (window.history.state?.idx > 0) {
+      navigate(-1);
+    } else {
+      navigate(returnTo, { replace: true });
+    }
+  };
+
+  const handleBack = () => {
+    if (returnTo) {
+      returnToCheckout();
+      return;
+    }
+    navigate("/profile");
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (saving || !validateForm()) return;
@@ -111,6 +130,10 @@ const Addresses = () => {
       } else {
         await api.post("/addresses", payload);
         toast.success("Address saved");
+        if (returnTo) {
+          returnToCheckout();
+          return;
+        }
       }
       resetForm();
       await fetchAddresses();
@@ -177,9 +200,9 @@ const Addresses = () => {
     <main className="min-h-screen bg-white px-4 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-4 text-black sm:px-6 sm:pt-8">
       <div className="mx-auto max-w-2xl">
         <header className="mb-8 flex items-center justify-between gap-4">
-          <Link to="/profile" className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm text-slate-700 hover:text-black focus-visible:outline-2 focus-visible:outline-rose-500">
+          <button type="button" onClick={handleBack} className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm text-slate-700 hover:text-black focus-visible:outline-2 focus-visible:outline-rose-500 cursor-pointer">
             <ArrowLeft size={19} aria-hidden="true" /> Back
-          </Link>
+          </button>
           <h1 className="text-lg font-semibold sm:text-xl">Saved Addresses</h1>
           <button type="button" onClick={resetForm} className="min-h-11 rounded-lg px-2 text-sm font-medium text-sky-700 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
             Reset

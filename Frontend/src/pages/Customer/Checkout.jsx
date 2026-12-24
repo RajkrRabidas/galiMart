@@ -172,7 +172,7 @@ const Checkout = () => {
             <p className="text-sm text-gray-500">Loading addresses...</p>
           ) : addresses.length === 0 ? (
             <div className="rounded-lg border border-dashed p-4 text-sm text-gray-500">
-              No address found. <Link to="/addresses" className="font-semibold text-[#e23744] underline">Add a delivery address</Link>.
+              No address found. <Link to="/addresses" state={{ from: "/checkout" }} className="font-semibold text-[#e23744] underline">Add a delivery address</Link>.
             </div>
           ) : (
             <div className="space-y-3">
@@ -194,7 +194,7 @@ const Checkout = () => {
                </div>
               </label>
             ))}
-            <Link to="/addresses" className="inline-flex min-h-10 items-center text-sm font-semibold text-[#e23744] hover:underline">Manage saved addresses</Link>
+            <Link to="/addresses" state={{ from: "/checkout" }} className="inline-flex min-h-10 items-center text-sm font-semibold text-[#e23744] hover:underline">Manage saved addresses</Link>
             </div>
           )}
         </div>

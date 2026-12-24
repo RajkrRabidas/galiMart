@@ -88,7 +88,7 @@ const HomeDiscoverySections = ({ shops = [] }) => {
     <div
       role="list"
       aria-label="Bestselling products"
-      className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4"
+      className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5"
     >
       {bestsellers.map((product) => {
         const productId = getId(product);
@@ -107,6 +107,7 @@ const HomeDiscoverySections = ({ shops = [] }) => {
             <StoreProductCard
               product={product}
               shopId={shopId}
+              compact
             />
           </motion.div>
         );
@@ -118,18 +119,18 @@ const HomeDiscoverySections = ({ shops = [] }) => {
     <>
       <section
         aria-labelledby="bestsellers-heading"
-        className="rounded-[24px] border border-[#EAE4D8] bg-white p-4 shadow-[0_12px_30px_rgba(38,53,42,0.06)] sm:p-6"
+        className="rounded-[24px] border border-[#EAE4D8] bg-white p-4 shadow-[0_10px_26px_rgba(38,53,42,0.05)] sm:p-5"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#EDF4DF] text-[#173B25] sm:h-12 sm:w-12">
-              <TrendingUp size={21} />
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#EDF4DF] text-[#173B25]">
+              <TrendingUp size={20} />
             </span>
             <div className="min-w-0">
-              <h2 id="bestsellers-heading" className="truncate text-lg font-black text-[#26352A] sm:text-2xl">
+              <h2 id="bestsellers-heading" className="truncate text-lg font-black text-[#173B25] sm:text-xl">
                 Bestsellers
               </h2>
-              <p className="mt-0.5 truncate text-xs text-slate-500 sm:text-sm">
+              <p className="truncate text-xs text-[#778276]">
                 Popular picks from nearby stores
               </p>
             </div>
@@ -137,12 +138,17 @@ const HomeDiscoverySections = ({ shops = [] }) => {
         </div>
 
         {loadingBestsellers ? (
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4" aria-label="Loading bestsellers">
-            {[0, 1, 2, 3].map((item) => (
-              <div key={item} className="animate-pulse">
-                <div className="aspect-square rounded-2xl bg-slate-100" />
-                <div className="mt-3 h-4 w-3/4 rounded bg-slate-100" />
-                <div className="mt-2 h-4 w-1/2 rounded bg-slate-100" />
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 md:grid-cols-4 lg:grid-cols-5" aria-label="Loading bestsellers">
+            {[0, 1, 2, 3, 4].map((item) => (
+              <div key={item} className="animate-pulse overflow-hidden rounded-xl border border-[#EAE4D8]">
+                <div className="aspect-[4/3] bg-[#F1E9D9]/70" />
+                <div className="p-2.5">
+                  <div className="h-3.5 w-3/4 rounded bg-[#F1E9D9]" />
+                  <div className="mt-2.5 flex items-center justify-between">
+                    <div className="h-4 w-12 rounded bg-[#F1E9D9]" />
+                    <div className="h-7 w-16 rounded-full bg-[#F1E9D9]" />
+                  </div>
+                </div>
               </div>
             ))}
           </div>

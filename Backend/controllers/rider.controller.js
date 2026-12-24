@@ -344,7 +344,7 @@ const acceptOrder = async (req, res) => {
   try {
     const orderAvailable = await orderModel.findOne({
       riderId: rider._id,
-      status: { $ne: "delivered" },
+      status: { $nin: ["delivered", "cancelled", "return_requested", "returned"] },
     });
     if (orderAvailable) {
       return res
@@ -418,7 +418,7 @@ const fetchMyCrrentOrder = async (req, res) => {
     const orders = await orderModel
       .find({
         riderId: rider._id.toString(),
-        status: { $nin: ["delivered", "cancelled"] },
+        status: { $nin: ["delivered", "cancelled", "return_requested", "returned"] },
       })
       .sort({ createdAt: -1 });
 
@@ -507,6 +507,7 @@ const updateOrderStatus = async (req, res) => {
       }
 
       order.status = "delivered";
+      order.deliveredAt = new Date();
       if (order.paymentMethod === "cod") order.paymentStatus = "paid";
       await order.save();
       await Rider.updateOne({ _id: rider._id }, { isAvailable: true });

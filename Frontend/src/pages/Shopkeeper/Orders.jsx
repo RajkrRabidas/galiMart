@@ -2,20 +2,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock3,
   Phone,
+  RotateCcw,
   UserRound,
+  XCircle,
 } from "lucide-react";
 import BottomNavbar from "../../components/Shopkeeper/BottomNavbar";
+import OrderActionModal from "../../components/Orders/OrderActionModal";
 import { useShops } from "../../context/ShopContext";
 import { useSocket } from "../../context/SocketContext";
 import {
+  cancelOrder,
   fetchShopOrders,
+  respondToReturnRequest,
   retryRiderAssignment,
   updateOrderStatus,
 } from "../../api/orderApi";
+import { canCancelOrder, REFUND_STATUS_LABELS } from "../../utils/orderPolicies";
 import newOrderSound from "../../assets/notification.wav";
 import { createNotificationPlayer } from "../../utils/notificationSound";
 import { motion } from "framer-motion";
@@ -27,6 +34,8 @@ const FILTERS = [
   { id: "preparing", label: "Preparing" },
   { id: "ready_for_rider", label: "Ready" },
   { id: "delivered", label: "Completed" },
+  { id: "returns", label: "Returns" },
+  { id: "cancelled", label: "Cancelled" },
 ];
 
 const STATUS_META = {
@@ -38,6 +47,8 @@ const STATUS_META = {
   picked_up: { label: "Picked Up", dot: "bg-cyan-500", text: "text-cyan-700" },
   delivered: { label: "Completed", dot: "bg-emerald-500", text: "text-emerald-700" },
   cancelled: { label: "Cancelled", dot: "bg-rose-500", text: "text-rose-700" },
+  return_requested: { label: "Return Requested", dot: "bg-amber-500", text: "text-amber-700" },
+  returned: { label: "Returned", dot: "bg-teal-500", text: "text-teal-700" },
 };
 
 const formatMoney = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -106,6 +117,10 @@ const Orders = () => {
   const [error, setError] = useState(false);
   const [filter, setFilter] = useState("all");
   const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [returnActionOrderId, setReturnActionOrderId] = useState(null);
+  const [returnNotes, setReturnNotes] = useState({});
   const [shop, setShop] = useState(null);
   const socket = useSocket();
   const { getMyShop } = useShops();
@@ -187,17 +202,26 @@ const Orders = () => {
     socket.on("order:new", handleNewOrder);
     socket.on("order:rider_assigned", refreshOrders);
     socket.on("order:updated", refreshOrders);
+    socket.on("order:cancelled", refreshOrders);
+    socket.on("order:return_requested", handleNewOrder);
+    socket.on("order:return_updated", refreshOrders);
 
     return () => {
       socket.off("order:new", handleNewOrder);
       socket.off("order:rider_assigned", refreshOrders);
       socket.off("order:updated", refreshOrders);
+      socket.off("order:cancelled", refreshOrders);
+      socket.off("order:return_requested", handleNewOrder);
+      socket.off("order:return_updated", refreshOrders);
     };
   }, [socket, shop?._id]);
 
   const summary = useMemo(() => {
     const totalOrders = orders.length;
-    const pendingOrders = orders.filter((order) => !["delivered", "cancelled"].includes(order.status)).length;
+    const pendingOrders = orders.filter(
+      (order) =>
+        !["delivered", "cancelled", "return_requested", "returned"].includes(order.status),
+    ).length;
     const acceptedOrders = orders.filter((order) => order.status === "accepted").length;
     const completedOrders = orders.filter((order) => order.status === "delivered").length;
 
@@ -206,6 +230,13 @@ const Orders = () => {
 
   const filteredOrders = useMemo(() => {
     if (filter === "all") return orders;
+    if (filter === "returns") {
+      return orders.filter(
+        (order) =>
+          ["return_requested", "returned"].includes(order.status) ||
+          ["requested", "approved", "rejected"].includes(order.returnRequest?.status),
+      );
+    }
     return orders.filter((order) => order.status === filter);
   }, [filter, orders]);
 
@@ -216,6 +247,45 @@ const Orders = () => {
       toast.success("Order updated");
     } catch (errorInfo) {
       toast.error(errorInfo.response?.data?.message || "Unable to update order");
+    }
+  };
+
+  const handleCancelConfirm = async ({ reason, note }) => {
+    if (!cancelTargetOrder || cancelling) return;
+    setCancelling(true);
+    try {
+      const response = await cancelOrder(cancelTargetOrder._id, { reason, note });
+      toast.success(response.message || "Order cancelled");
+      setCancelTargetOrder(null);
+      await fetchOrders(shop?._id);
+    } catch (errorInfo) {
+      toast.error(errorInfo.response?.data?.message || "Unable to cancel order");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const handleReturnDecision = async (orderId, action) => {
+    if (returnActionOrderId) return;
+    setReturnActionOrderId(orderId);
+    try {
+      const response = await respondToReturnRequest(orderId, {
+        action,
+        note: returnNotes[orderId] || "",
+      });
+      toast.success(
+        response.message || (action === "approve" ? "Return approved" : "Return declined"),
+      );
+      setReturnNotes((current) => {
+        const next = { ...current };
+        delete next[orderId];
+        return next;
+      });
+      await fetchOrders(shop?._id);
+    } catch (errorInfo) {
+      toast.error(errorInfo.response?.data?.message || "Unable to process return request");
+    } finally {
+      setReturnActionOrderId(null);
     }
   };
 
@@ -454,6 +524,80 @@ const Orders = () => {
                     </button>
                   </div>
 
+                  {order.status === "cancelled" && (
+                    <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 text-xs text-rose-900">
+                      <p className="font-semibold">
+                        Order cancelled{order.cancellation?.cancelledBy ? ` by ${order.cancellation.cancelledBy}` : ""}
+                      </p>
+                      {order.cancellation?.reason && <p className="mt-1">Reason: {order.cancellation.reason}</p>}
+                      {order.cancellation?.note && <p className="mt-0.5 text-rose-800">{order.cancellation.note}</p>}
+                      {REFUND_STATUS_LABELS[order.refundStatus] && (
+                        <p className="mt-1 font-medium">
+                          {order.refundAmount > 0 ? `${formatMoney(order.refundAmount)} · ` : ""}
+                          {REFUND_STATUS_LABELS[order.refundStatus]}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {order.status === "return_requested" && (
+                    <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-950">
+                      <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                        <RotateCcw size={14} />
+                        Customer requested a return
+                      </div>
+                      {order.returnRequest?.reason && (
+                        <p className="mt-1">Reason: <span className="font-semibold">{order.returnRequest.reason}</span></p>
+                      )}
+                      {order.returnRequest?.note && (
+                        <p className="mt-0.5 text-amber-900/90">{order.returnRequest.note}</p>
+                      )}
+                      <input
+                        type="text"
+                        maxLength={400}
+                        value={returnNotes[order._id] || ""}
+                        onChange={(event) =>
+                          setReturnNotes((current) => ({ ...current, [order._id]: event.target.value }))
+                        }
+                        placeholder="Optional note for customer (e.g. pickup time or decline reason)"
+                        className="mt-2.5 w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-amber-600"
+                      />
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={returnActionOrderId === order._id}
+                          onClick={() => handleReturnDecision(order._id, "approve")}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-teal-600 px-3.5 text-xs font-semibold text-white transition hover:bg-teal-700 disabled:opacity-60 cursor-pointer"
+                        >
+                          <CheckCircle2 size={14} />
+                          Approve Return
+                        </button>
+                        <button
+                          type="button"
+                          disabled={returnActionOrderId === order._id}
+                          onClick={() => handleReturnDecision(order._id, "reject")}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-rose-300 bg-white px-3.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-60 cursor-pointer"
+                        >
+                          <XCircle size={14} />
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {order.status === "returned" && (
+                    <div className="mt-4 rounded-2xl border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-900">
+                      <p className="font-semibold">Return approved</p>
+                      {order.returnRequest?.reason && <p className="mt-1">Reason: {order.returnRequest.reason}</p>}
+                      {REFUND_STATUS_LABELS[order.refundStatus] && (
+                        <p className="mt-1 font-medium">
+                          {order.refundAmount > 0 ? `${formatMoney(order.refundAmount)} · ` : ""}
+                          {REFUND_STATUS_LABELS[order.refundStatus]}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   <ReadyForRiderRetry
                     order={order}
                     onRetry={handleRetry}
@@ -528,6 +672,19 @@ const Orders = () => {
                           ))}
                         </div>
                       </div>
+
+                      {canCancelOrder(order) && (
+                        <div className="mt-4 border-t border-slate-200 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => setCancelTargetOrder(order)}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 cursor-pointer"
+                          >
+                            <XCircle size={14} />
+                            Cancel Order
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -551,6 +708,16 @@ const Orders = () => {
         )}
       </div>
       <BottomNavbar />
+
+      <OrderActionModal
+        open={Boolean(cancelTargetOrder)}
+        mode="cancel"
+        role="seller"
+        order={cancelTargetOrder}
+        submitting={cancelling}
+        onClose={() => setCancelTargetOrder(null)}
+        onConfirm={handleCancelConfirm}
+      />
     </div>
   );
 };

@@ -1,193 +1,377 @@
-import OrderStatusBadge from "./OrderStatusBadge";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, MapPin, Package, RotateCcw, Store } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
+  Package,
+  RotateCcw,
+  Store,
+  Truck,
+  XCircle,
+} from "lucide-react";
 import { motion } from "framer-motion";
 import { useCart } from "../../context/CartContext";
-
-const trackingSteps = ["Order placed", "Preparing", "On the way", "Delivered"];
-
-const getTrackingStep = (status) => {
-  switch (status?.toLowerCase()) {
-    case "cancelled":
-      return -1;
-    case "delivered":
-      return 3;
-    case "picked_up":
-    case "rider_assigned":
-      return 2;
-    case "accepted":
-    case "preparing":
-    case "ready_for_rider":
-      return 1;
-    default:
-      return 0;
-  }
-};
+import OrderActionModal from "./OrderActionModal";
+import { cancelOrder, requestOrderReturn } from "../../api/orderApi";
+import {
+  canCancelOrder,
+  canRequestReturn,
+  getReturnDaysLeft,
+  REFUND_STATUS_LABELS,
+} from "../../utils/orderPolicies";
 
 const formatCurrency = (amount) =>
   `₹${Number(amount || 0).toLocaleString("en-IN")}`;
 
-const OrderCard = ({ order }) => {
+const formatOrderTimestamp = (value) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  const datePart = date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  const timePart = date.toLocaleTimeString("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return `${datePart} at ${timePart}`;
+};
+
+const ACTIVE_STATUS_TEXT = {
+  placed: "Order placed",
+  accepted: "Accepted by store",
+  preparing: "Preparing",
+  ready_for_rider: "Ready for pickup",
+  rider_assigned: "Rider assigned",
+  picked_up: "Out for delivery",
+};
+
+const OrderCard = ({ order, onOrderUpdated }) => {
   const navigate = useNavigate();
   const { addToCart } = useCart();
-  const firstItem = order.items?.[0];
+  const [actionMode, setActionMode] = useState(null); // "cancel" | "return" | null
+  const [submitting, setSubmitting] = useState(false);
+
   const orderId = String(order._id || order.id || "");
-  const status = order.status || order.orderStatus;
-  const statusLabel = status
-    ? status.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
-    : "Unknown";
-  const orderDate = order.createdAt
-    ? new Date(order.createdAt).toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : "-";
+  const status = String(order.status || order.orderStatus || "").toLowerCase();
   const shopName = order.shopName || order.shop?.name || "Store";
   const shopImage = order.shopImage || order.shop?.image || order.shop?.logo;
   const shopLocation =
     order.pickupAddress ||
     order.shop?.autoLocation?.formattedAddress ||
-    order.shop?.address;
-  const trackingStep = getTrackingStep(status);
+    order.shop?.address ||
+    "";
+  const items = Array.isArray(order.items) ? order.items : [];
+  const visibleItems = items.slice(0, 3);
+  const extraItemsCount = items.length - visibleItems.length;
+
+  const showCancel = canCancelOrder(order);
+  const showReturn = canRequestReturn(order);
+  const returnDaysLeft = showReturn ? getReturnDaysLeft(order) : 0;
+  const refundLabel = REFUND_STATUS_LABELS[order.refundStatus];
+
   const canReorder = Boolean(
     order.shopId &&
-      order.items?.length &&
-      order.items.every((item) => item.itemId && Number(item.quantity) > 0),
+      items.length &&
+      items.every((item) => item.itemId && Number(item.quantity) > 0),
   );
 
-  const handleReorder = async () => {
-    for (const item of order.items) {
+  const isActive = [
+    "placed",
+    "accepted",
+    "preparing",
+    "ready_for_rider",
+    "rider_assigned",
+    "picked_up",
+  ].includes(status);
+
+  const handleReorder = async (event) => {
+    event?.stopPropagation();
+    for (const item of items) {
       const added = await addToCart(
         { _id: item.itemId, shopId: order.shopId },
         item.quantity,
       );
       if (!added) return;
     }
-
     navigate("/cart");
+  };
+
+  const handleActionConfirm = async ({ reason, note }) => {
+    if (!actionMode || submitting) return;
+    setSubmitting(true);
+    try {
+      const response =
+        actionMode === "return"
+          ? await requestOrderReturn(orderId, { reason, note })
+          : await cancelOrder(orderId, { reason, note });
+      toast.success(
+        response.message ||
+          (actionMode === "return" ? "Return requested" : "Order cancelled"),
+      );
+      setActionMode(null);
+      if (response.order && onOrderUpdated) {
+        onOrderUpdated(response.order);
+      }
+    } catch (error) {
+      toast.error(
+        error.response?.data?.message ||
+          (actionMode === "return"
+            ? "Unable to submit return request."
+            : "Unable to cancel order."),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const renderStatusLine = () => {
+    if (status === "cancelled") {
+      const subtext =
+        order.refundAmount > 0 && refundLabel
+          ? `${formatCurrency(order.refundAmount)} · ${refundLabel}`
+          : order.cancellation?.reason || refundLabel || "Order cancelled";
+      return (
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#DC4545]">
+            <AlertCircle size={14} className="shrink-0" />
+            <span className="truncate">Cancelled</span>
+          </div>
+          <p className="mt-0.5 truncate pl-5 text-[11px] text-[#778276]">
+            {subtext}
+          </p>
+        </div>
+      );
+    }
+
+    if (status === "return_requested") {
+      return (
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B45309]">
+            <RotateCcw size={14} className="shrink-0" />
+            <span className="truncate">Return requested</span>
+          </div>
+          <p className="mt-0.5 truncate pl-5 text-[11px] text-[#778276]">
+            {order.returnRequest?.reason || "Waiting for store review"}
+          </p>
+        </div>
+      );
+    }
+
+    if (status === "returned") {
+      return (
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#218653]">
+            <CheckCircle2 size={14} className="shrink-0" />
+            <span className="truncate">Returned</span>
+          </div>
+          <p className="mt-0.5 truncate pl-5 text-[11px] text-[#778276]">
+            {order.refundAmount > 0
+              ? `${formatCurrency(order.refundAmount)} · ${refundLabel || "Refund initiated"}`
+              : refundLabel || "Approved by store"}
+          </p>
+        </div>
+      );
+    }
+
+    if (status === "delivered") {
+      return (
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#218653]">
+            <CheckCircle2 size={14} className="shrink-0" />
+            <span className="truncate">Delivered</span>
+          </div>
+          {showReturn && (
+            <p className="mt-0.5 pl-5 text-[11px] text-[#778276]">
+              Return open · {returnDaysLeft}d left
+            </p>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E85D26]">
+          {status === "picked_up" || status === "rider_assigned" ? (
+            <Truck size={14} className="shrink-0" />
+          ) : (
+            <Clock3 size={14} className="shrink-0" />
+          )}
+          <span className="truncate">
+            {ACTIVE_STATUS_TEXT[status] || "Processing"}
+          </span>
+        </div>
+        <p className="mt-0.5 pl-5 text-[11px] text-[#778276]">
+          Order #{orderId.slice(-6).toUpperCase()}
+        </p>
+      </div>
+    );
   };
 
   return (
     <motion.article
       layoutId={`order-card-${orderId}`}
-      className="reveal-mask rounded-[24px] border border-[#EAE4D8] bg-white p-4 shadow-[0_8px_24px_rgba(38,53,42,0.06)] sm:p-6"
+      className="overflow-hidden rounded-2xl border border-[#EAE4D8] bg-white shadow-[0_3px_12px_rgba(23,59,37,0.05)]"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      {/* Shop header row */}
+      <div className="flex items-start justify-between gap-3 border-b border-[#F1E9D9] p-3.5 sm:p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#F1E9D9] text-[#173B25]">
+          <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#EAE4D8] bg-[#F1E9D9] text-[#173B25]">
             {shopImage ? (
               <img src={shopImage} alt="" className="h-full w-full object-cover" />
             ) : (
-              <Store size={23} strokeWidth={1.7} />
+              <Store size={20} strokeWidth={1.7} />
             )}
           </div>
           <div className="min-w-0">
-            <h2 className="truncate text-base font-extrabold text-[#26352A] sm:text-lg">
+            <h2 className="truncate text-[15px] font-bold leading-tight text-[#173B25]">
               {shopName}
             </h2>
-            <p className="mt-1 flex items-center gap-1 truncate text-xs text-[#778276]">
-              <MapPin size={13} className="shrink-0" />
-              {shopLocation || "Store location unavailable"}
+            {shopLocation && (
+              <p className="mt-0.5 truncate text-xs text-[#778276]">
+                {shopLocation}
+              </p>
+            )}
+            <p className="mt-0.5 text-[11px] font-medium text-[#778276]/80">
+              #{orderId.slice(-8).toUpperCase()}
             </p>
-            <div className="mt-2">
-              <OrderStatusBadge status={statusLabel} />
-            </div>
           </div>
         </div>
 
-        <div className="ml-auto text-right text-xs text-[#778276]">
-          <p>
-            Order <span className="font-bold text-[#26352A]">#{orderId.slice(-8).toUpperCase()}</span>
-          </p>
-          <p className="mt-1">{orderDate}</p>
-        </div>
+        {order.shopId && (
+          <button
+            type="button"
+            onClick={() => navigate(`/shop/${order.shopId}`)}
+            className="inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-xs font-semibold text-[#218653] transition hover:text-[#173B25] cursor-pointer"
+          >
+            View menu
+            <ChevronRight size={13} />
+          </button>
+        )}
       </div>
 
-      <div className="mt-6 px-1 sm:px-3">
-        <div className="grid grid-cols-4">
-          {trackingSteps.map((step, index) => {
-            const isComplete = index < trackingStep || trackingStep === 3;
-            const isActive = index === trackingStep && trackingStep !== 3;
-
-            return (
-              <div className="relative flex flex-col items-center text-center" key={step}>
-                {index > 0 && (
-                  <span
-                    className={`absolute right-1/2 top-3 h-0.5 w-full ${
-                      index <= trackingStep ? "bg-[#218653]" : "bg-[#EAE4D8]"
-                    }`}
-                    aria-hidden="true"
+      {/* Items list */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => navigate(`/orders/${orderId}`)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            navigate(`/orders/${orderId}`);
+          }
+        }}
+        className="px-3.5 py-3 text-left transition hover:bg-[#FFF9ED]/60 sm:px-4 cursor-pointer"
+      >
+        <div className="space-y-1.5">
+          {visibleItems.map((item, idx) => (
+            <div
+              key={`${orderId}-${item.itemId || item.name}-${idx}`}
+              className="flex items-center gap-2 text-[13px] text-[#26352A]"
+            >
+              <span className="grid h-4 w-4 shrink-0 place-items-center overflow-hidden rounded-[4px] border border-[#EAE4D8] bg-[#F1E9D9] text-[#778276]">
+                {item.image ? (
+                  <img
+                    src={item.image}
+                    alt=""
+                    className="h-full w-full object-cover"
                   />
+                ) : (
+                  <Package size={10} />
                 )}
-                <span
-                  className={`relative z-10 grid h-6 w-6 place-items-center rounded-full ${
-                    isComplete
-                      ? "bg-[#218653] text-white"
-                      : isActive
-                        ? "bg-[#E85D26] text-white"
-                        : "bg-[#EAE4D8] text-[#778276]"
-                  }`}
-                >
-                  {isComplete ? <Check size={14} /> : <span className="h-2 w-2 rounded-full bg-current" />}
+              </span>
+              <span className="truncate">
+                <span className="font-medium text-[#778276]">
+                  {item.quantity || 1} ×
+                </span>{" "}
+                <span className="font-semibold text-[#26352A]">
+                  {item.name || "Item"}
                 </span>
-                <span className="mt-2 text-[10px] font-semibold leading-4 text-[#778276] sm:text-xs">
-                  {step}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="my-5 border-t border-[#EEE8DC]" />
-
-      <div className="flex items-center gap-3">
-        <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#F6F2E9] text-[#778276]">
-          {firstItem?.image ? (
-            <img
-              src={firstItem.image}
-              alt={firstItem.name || "Ordered product"}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <Package size={23} />
+              </span>
+            </div>
+          ))}
+          {extraItemsCount > 0 && (
+            <p className="pl-6 text-[11px] font-medium text-[#778276]">
+              +{extraItemsCount} more item{extraItemsCount === 1 ? "" : "s"}
+            </p>
           )}
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-[#26352A]">
-            {firstItem?.name || "Order items"}
-          </p>
-          <p className="mt-1 text-xs text-[#778276]">
-            Qty {firstItem?.quantity || 0}
-            {order.items?.length > 1
-              ? ` · +${order.items.length - 1} more item${order.items.length === 2 ? "" : "s"}`
-              : ""}
-          </p>
+
+        {/* Timestamp & Total */}
+        <div className="mt-3 flex items-center justify-between gap-2 pt-2 text-xs">
+          <span className="text-[#778276]">
+            {formatOrderTimestamp(order.createdAt)}
+          </span>
+          <span className="inline-flex items-center gap-0.5 font-bold tabular-nums text-[#173B25]">
+            {formatCurrency(order.totalAmount ?? order.total)}
+            <ChevronRight size={14} className="text-[#778276]" />
+          </span>
         </div>
-        <p className="shrink-0 text-base font-extrabold text-[#173B25]">
-          {formatCurrency(order.totalAmount ?? order.total)}
-        </p>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(`/orders/${orderId}`)}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#173B25] bg-[#FFFDF8] px-3 text-sm font-bold text-[#173B25] transition hover:bg-[#F3F7F1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173B25]"
-        >
-          View Details
-        </button>
-        <button
-          type="button"
-          onClick={handleReorder}
-          disabled={!canReorder}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#173B25] px-3 text-sm font-bold text-white transition hover:bg-[#245536] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173B25]"
-        >
-          <RotateCcw size={16} />
-          Reorder
-        </button>
+      {/* Footer status & actions */}
+      <div className="flex items-center justify-between gap-3 border-t border-dashed border-[#EAE4D8] px-3.5 py-3 sm:px-4">
+        {renderStatusLine()}
+
+        <div className="flex shrink-0 items-center gap-2">
+          {showCancel && (
+            <button
+              type="button"
+              onClick={() => setActionMode("cancel")}
+              className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#EAE4D8] bg-white px-2.5 text-xs font-semibold text-[#26352A] transition hover:border-[#DC4545]/40 hover:bg-red-50 hover:text-[#DC4545] cursor-pointer"
+            >
+              <XCircle size={13} />
+              Cancel
+            </button>
+          )}
+
+          {showReturn && (
+            <button
+              type="button"
+              onClick={() => setActionMode("return")}
+              className="inline-flex h-8.5 items-center gap-1 rounded-lg border border-[#F59E0B]/40 bg-[#FFF9ED] px-2.5 text-xs font-semibold text-[#B45309] transition hover:bg-[#FEF3C7] cursor-pointer"
+            >
+              Return
+            </button>
+          )}
+
+          {isActive ? (
+            <button
+              type="button"
+              onClick={() => navigate(`/track-order/${orderId}`)}
+              className="inline-flex h-8.5 items-center justify-center rounded-lg bg-[#173B25] px-3.5 text-xs font-semibold text-white transition hover:bg-[#245536] cursor-pointer"
+            >
+              Track
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleReorder}
+              disabled={!canReorder}
+              className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg bg-[#173B25] px-3.5 text-xs font-semibold text-white transition hover:bg-[#245536] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              <RotateCcw size={13} />
+              Reorder
+            </button>
+          )}
+        </div>
       </div>
+
+      <OrderActionModal
+        open={Boolean(actionMode)}
+        mode={actionMode || "cancel"}
+        role="user"
+        order={order}
+        submitting={submitting}
+        onClose={() => setActionMode(null)}
+        onConfirm={handleActionConfirm}
+      />
     </motion.article>
   );
 };

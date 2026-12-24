@@ -1,20 +1,37 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Clock3,
+  LoaderCircle,
   MapPin,
   Phone,
+  RotateCcw,
   ShoppingCart,
   Store,
+  XCircle,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import { useNavigate, useParams } from "react-router-dom";
 import BottomNavbar from "../../components/BottomNavbar/BottomNavbar";
 import OrderStatusBadge from "../../components/Orders/OrderStatusBadge";
-import { fetchOrderDetails } from "../../api/orderApi";
+import OrderActionModal from "../../components/Orders/OrderActionModal";
+import {
+  cancelOrder,
+  fetchOrderDetails,
+  requestOrderReturn,
+  withdrawOrderReturn,
+} from "../../api/orderApi";
 import { useSocket } from "../../context/SocketContext";
 import RiderOrderMap from "../Delivery/RiderOrderMap";
 import { motion } from "framer-motion";
+import {
+  canCancelOrder,
+  canRequestReturn,
+  getReturnDaysLeft,
+  REFUND_STATUS_LABELS,
+} from "../../utils/orderPolicies";
 
 const statusLabels = {
   placed: "Processing",
@@ -25,6 +42,8 @@ const statusLabels = {
   picked_up: "Out for delivery",
   delivered: "Delivered",
   cancelled: "Cancelled",
+  return_requested: "Return requested",
+  returned: "Returned",
 };
 
 const formatStatus = (status) =>
@@ -48,14 +67,33 @@ const OrderDetails = () => {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionMode, setActionMode] = useState(null); // "cancel" | "return" | null
+  const [submitting, setSubmitting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+
+  const loadOrder = useCallback(async () => {
+    try {
+      const response = await fetchOrderDetails(id);
+      setOrder(response.order);
+      setError("");
+    } catch (requestError) {
+      console.error("Unable to fetch order details:", requestError);
+      setError("Unable to load this order. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
     let isMounted = true;
 
-    const loadOrder = async () => {
+    const init = async () => {
       try {
         const response = await fetchOrderDetails(id);
-        if (isMounted) setOrder(response.order);
+        if (isMounted) {
+          setOrder(response.order);
+          setError("");
+        }
       } catch (requestError) {
         console.error("Unable to fetch order details:", requestError);
         if (isMounted) setError("Unable to load this order. Please try again.");
@@ -64,20 +102,77 @@ const OrderDetails = () => {
       }
     };
 
-    loadOrder();
+    init();
     return () => {
       isMounted = false;
     };
   }, [id]);
 
   useEffect(() => {
-    if (!socket || !id) return;
+    if (!socket || !id) return undefined;
 
-    socket.emit("join-room", `user:${id}`);
-    return () => {
-      socket.emit("leave", `user:${id}`);
+    const handleOrderEvent = (payload) => {
+      if (!payload?.orderId || String(payload.orderId) === String(id)) {
+        loadOrder();
+      }
     };
-  }, [socket, id]);
+
+    socket.on("order:updated", handleOrderEvent);
+    socket.on("order:rider_assigned", handleOrderEvent);
+    socket.on("order:cancelled", handleOrderEvent);
+    socket.on("order:return_requested", handleOrderEvent);
+    socket.on("order:return_updated", handleOrderEvent);
+
+    return () => {
+      socket.off("order:updated", handleOrderEvent);
+      socket.off("order:rider_assigned", handleOrderEvent);
+      socket.off("order:cancelled", handleOrderEvent);
+      socket.off("order:return_requested", handleOrderEvent);
+      socket.off("order:return_updated", handleOrderEvent);
+    };
+  }, [socket, id, loadOrder]);
+
+  const handleActionConfirm = async ({ reason, note }) => {
+    if (!actionMode || submitting) return;
+    setSubmitting(true);
+    try {
+      const response =
+        actionMode === "return"
+          ? await requestOrderReturn(id, { reason, note })
+          : await cancelOrder(id, { reason, note });
+      if (response.order) setOrder(response.order);
+      toast.success(
+        response.message ||
+          (actionMode === "return" ? "Return request submitted" : "Order cancelled"),
+      );
+      setActionMode(null);
+    } catch (requestError) {
+      toast.error(
+        requestError.response?.data?.message ||
+          (actionMode === "return"
+            ? "Unable to submit return request."
+            : "Unable to cancel this order."),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleWithdrawReturn = async () => {
+    if (withdrawing) return;
+    setWithdrawing(true);
+    try {
+      const response = await withdrawOrderReturn(id);
+      if (response.order) setOrder(response.order);
+      toast.success(response.message || "Return request withdrawn");
+    } catch (requestError) {
+      toast.error(
+        requestError.response?.data?.message || "Unable to withdraw return request.",
+      );
+    } finally {
+      setWithdrawing(false);
+    }
+  };
 
   if (loading) {
     return <PageMessage message="Loading order details..." />;
@@ -92,6 +187,16 @@ const OrderDetails = () => {
   const address = order.deliveryAddress || {};
   const items = order.items || [];
   const shopLocation = order.pickupAddress;
+  const showCancel = canCancelOrder(order);
+  const showReturn = canRequestReturn(order);
+  const returnDaysLeft = showReturn ? getReturnDaysLeft(order) : 0;
+  const returnReq = order.returnRequest;
+  const hasReturnInfo = Boolean(returnReq?.status && returnReq.status !== "none");
+  const isCancelled = order.status === "cancelled";
+  const refundLabel = REFUND_STATUS_LABELS[order.refundStatus];
+  const isActiveDelivery = !["delivered", "cancelled", "return_requested", "returned"].includes(
+    order.status,
+  );
 
   return (
     <div className="min-h-screen bg-[#FFF9ED] text-[#26352A]">
@@ -133,6 +238,97 @@ const OrderDetails = () => {
           </div>
           <OrderStatusBadge status={status} />
         </motion.div>
+
+        {isCancelled && (
+          <section className="mb-5 rounded-[24px] border border-red-200 bg-red-50/80 p-5 text-red-900">
+            <div className="flex items-start gap-3">
+              <XCircle size={20} className="mt-0.5 shrink-0 text-red-600" />
+              <div className="space-y-1 text-sm">
+                <h2 className="font-bold">
+                  Order Cancelled
+                  {order.cancellation?.cancelledBy === "seller" ? " by store" : ""}
+                </h2>
+                {order.cancellation?.reason && (
+                  <p>Reason: <span className="font-semibold">{order.cancellation.reason}</span></p>
+                )}
+                {order.cancellation?.note && (
+                  <p className="text-xs text-red-800">{order.cancellation.note}</p>
+                )}
+                {refundLabel && (
+                  <p className="pt-1 text-xs font-semibold">
+                    {order.refundAmount > 0 ? `${formatCurrency(order.refundAmount)} · ` : ""}
+                    {refundLabel}
+                  </p>
+                )}
+                {order.cancellation?.cancelledAt && (
+                  <p className="text-xs text-red-700/80">
+                    Cancelled on {formatDate(order.cancellation.cancelledAt)}
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {hasReturnInfo && (
+          <section
+            className={`mb-5 rounded-[24px] border p-5 ${
+              returnReq.status === "approved"
+                ? "border-teal-200 bg-teal-50/80 text-teal-900"
+                : returnReq.status === "rejected"
+                  ? "border-red-200 bg-red-50/80 text-red-900"
+                  : "border-amber-200 bg-amber-50/80 text-amber-900"
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              {returnReq.status === "rejected" ? (
+                <AlertCircle size={20} className="mt-0.5 shrink-0 text-red-600" />
+              ) : (
+                <RotateCcw
+                  size={20}
+                  className={`mt-0.5 shrink-0 ${
+                    returnReq.status === "approved" ? "text-teal-700" : "text-amber-700"
+                  }`}
+                />
+              )}
+              <div className="min-w-0 flex-1 space-y-1 text-sm">
+                <h2 className="font-bold">
+                  {returnReq.status === "requested"
+                    ? "Return Request Submitted"
+                    : returnReq.status === "approved"
+                      ? "Return Approved"
+                      : "Return Request Declined"}
+                </h2>
+                {returnReq.reason && (
+                  <p>Reason: <span className="font-semibold">{returnReq.reason}</span></p>
+                )}
+                {returnReq.note && <p className="text-xs opacity-90">{returnReq.note}</p>}
+                {returnReq.resolutionNote && (
+                  <p className="pt-1 text-xs font-medium">
+                    Store note: {returnReq.resolutionNote}
+                  </p>
+                )}
+                {returnReq.status === "approved" && refundLabel && (
+                  <p className="pt-1 text-xs font-semibold">
+                    {order.refundAmount > 0 ? `${formatCurrency(order.refundAmount)} · ` : ""}
+                    {refundLabel}
+                  </p>
+                )}
+                {returnReq.status === "requested" && (
+                  <button
+                    type="button"
+                    onClick={handleWithdrawReturn}
+                    disabled={withdrawing}
+                    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-bold text-amber-900 transition hover:bg-amber-100 disabled:opacity-60 cursor-pointer"
+                  >
+                    {withdrawing && <LoaderCircle size={13} className="animate-spin" />}
+                    Withdraw Return Request
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="rounded-[24px] border border-[#EAE4D8] bg-white p-5 shadow-[0_8px_24px_rgba(38,53,42,0.05)] sm:p-6">
           <div className="mb-4 flex items-center gap-2">
@@ -224,7 +420,7 @@ const OrderDetails = () => {
           </div>
         </section>
 
-        {order.status !== "delivered" && order.status !== "cancelled" && (
+        {isActiveDelivery && (
           <button
             type="button"
             onClick={() => navigate(`/track-order/${orderId}`)}
@@ -233,6 +429,44 @@ const OrderDetails = () => {
             <Clock3 size={18} />
             Track order
           </button>
+        )}
+
+        {showCancel && (
+          <button
+            type="button"
+            onClick={() => setActionMode("cancel")}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 font-bold text-red-700 transition hover:bg-red-100 cursor-pointer"
+          >
+            <XCircle size={18} />
+            Cancel Order
+          </button>
+        )}
+
+        {order.status === "picked_up" && (
+          <p className="mt-3 rounded-xl border border-[#EAE4D8] bg-white px-4 py-3 text-center text-xs text-[#778276]">
+            Your order is out for delivery and cannot be cancelled. Easy return is available after delivery.
+          </p>
+        )}
+
+        {showReturn && (
+          <div className="mt-5 rounded-[24px] border border-amber-200 bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#173B25]">Need to return this order?</h3>
+                <p className="mt-0.5 text-xs text-[#778276]">
+                  Easy return window open for {returnDaysLeft} more day{returnDaysLeft === 1 ? "" : "s"}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionMode("return")}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-600 px-4 text-sm font-bold text-white transition hover:bg-amber-700 cursor-pointer"
+              >
+                <RotateCcw size={16} />
+                Request Return
+              </button>
+            </div>
+          </div>
         )}
 
         {(order.status === "rider_assigned" || order.status === "picked_up") && (
@@ -248,6 +482,16 @@ const OrderDetails = () => {
         )}
       </main>
       <BottomNavbar />
+
+      <OrderActionModal
+        open={Boolean(actionMode)}
+        mode={actionMode || "cancel"}
+        role="user"
+        order={order}
+        submitting={submitting}
+        onClose={() => setActionMode(null)}
+        onConfirm={handleActionConfirm}
+      />
     </div>
   );
 };

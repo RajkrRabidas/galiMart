@@ -33,17 +33,19 @@ const startPaymentConsumer = async () => {
           return;
         }
 
-        const { orderId } = event.data;
+        const { orderId, paymentId } = event.data;
 
         const order = await orderModel.findOneAndUpdate(
           {
             _id: orderId,
             paymentStatus: { $ne: "paid" },
+            status: { $ne: "cancelled" },
           },
           {
             $set: {
               paymentStatus: "paid",
               status: "placed",
+              ...(paymentId ? { paymentId } : {}),
             },
             $unset: {
               expiresAt: 1,

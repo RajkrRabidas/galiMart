@@ -283,6 +283,81 @@ const fetchShopOrders = asyncHandler(async (req, res) => {
 });
 
 const ALLOWED_STATUSES = ["accepted", "preparing", "ready_for_rider"];
+const CANCELLABLE_STATUSES = [
+  "placed",
+  "accepted",
+  "preparing",
+  "ready_for_rider",
+  "rider_assigned",
+];
+const RETURN_WINDOW_DAYS = 7;
+
+const CANCEL_REASONS = [
+  "Ordered by mistake",
+  "Found a better price",
+  "Delivery taking too long",
+  "Want to change items/address",
+  "Item out of stock",
+  "Shop closing soon",
+  "Other",
+];
+
+const RETURN_REASONS = [
+  "Damaged or broken item",
+  "Wrong item delivered",
+  "Missing items",
+  "Expired or poor quality",
+  "Not as described",
+  "Other",
+];
+
+const attemptRazorpayRefund = async ({ paymentId, amountRupees, notes }) => {
+  if (
+    !paymentId ||
+    !amountRupees ||
+    !process.env.RAZORPAY_KEY_ID ||
+    !process.env.RAZORPAY_KEY_SECRET
+  ) {
+    return { processed: false, refundId: null, reason: "manual_refund_required" };
+  }
+
+  try {
+    const razorpayInstance = require("../config/rezorpay");
+    const refund = await razorpayInstance.payments.refund(paymentId, {
+      amount: Math.round(Number(amountRupees) * 100),
+      notes,
+    });
+    return { processed: true, refundId: refund?.id || null };
+  } catch (error) {
+    console.warn("⚠️ Automatic Razorpay refund failed, queuing manual refund:", error?.message || error);
+    return { processed: false, refundId: null, reason: "refund_failed" };
+  }
+};
+
+const emitOrderEvent = (event, order, extra = {}) => {
+  const payload = {
+    orderId: order._id,
+    status: order.status,
+    ...extra,
+  };
+  emitRealtimeEvent({ event, room: `user:${order.userId}`, payload });
+  emitRealtimeEvent({ event, room: `shop:${order.shopId}`, payload });
+  if (extra.notifyRiderId) {
+    emitRealtimeEvent({ event, room: `rider:${extra.notifyRiderId}`, payload });
+  }
+};
+
+const getCleanText = (value, maxLength = 300) => {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, maxLength);
+};
+
+const isWithinReturnWindow = (order) => {
+  const referenceDate = order.deliveredAt || order.updatedAt || order.createdAt;
+  if (!referenceDate) return false;
+  const elapsedMs = Date.now() - new Date(referenceDate).getTime();
+  return elapsedMs <= RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+};
 
 const updateOrderStatus = asyncHandler(async (req, res) => {
   const user = req.user;
@@ -316,6 +391,10 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     return res
       .status(403)
       .json({ message: "you are not allowed to update this order" });
+  }
+
+  if (["cancelled", "delivered", "return_requested", "returned"].includes(order.status)) {
+    return res.status(400).json({ message: `Order cannot be updated once it is ${order.status.replaceAll("_", " ")}` });
   }
 
   order.status = status;
@@ -477,7 +556,7 @@ const assignRiderToOrder = asyncHandler(async (req, res) => {
   if (!rider) return res.status(403).json({ message: "Verified, available rider profile required" });
   const orderAvailable = await orderModel.findOne({
     riderId: rider._id.toString(),
-    status: { $nin: ["delivered", "cancelled"] },
+    status: { $nin: ["delivered", "cancelled", "return_requested", "returned"] },
   });
 
   if (orderAvailable) {
@@ -535,7 +614,7 @@ const getCurrentOrdersForRider = asyncHandler(async (req, res) => {
   const orders = await orderModel
     .find({
       riderId: rider._id.toString(),
-      status: { $nin: ["delivered", "cancelled"] },
+      status: { $nin: ["delivered", "cancelled", "return_requested", "returned"] },
     })
     .sort({ createdAt: -1 });
 
@@ -590,6 +669,7 @@ const updateOrderStatusRider = asyncHandler(async (req, res) => {
       return res.status(400).json({ message: "Confirm cash collection before completing this COD delivery" });
     }
     order.status = "delivered";
+    order.deliveredAt = new Date();
     if (order.paymentMethod === "cod") order.paymentStatus = "paid";
     await order.save();
     await RiderModel.updateOne({ _id: rider._id }, { isAvailable: true });
@@ -614,6 +694,375 @@ const updateOrderStatusRider = asyncHandler(async (req, res) => {
     .json({ message: "Order cannot be updated in this state" });
 });
 
+const cancelOrder = asyncHandler(async (req, res) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
+  const { orderId } = req.params;
+  const reason = getCleanText(req.body?.reason, 120);
+  const note = getCleanText(req.body?.note, 400);
+
+  if (!reason) {
+    return res.status(400).json({ message: "Please select a cancellation reason" });
+  }
+
+  const order = await orderModel.findById(orderId);
+  if (!order) return res.status(404).json({ message: "Order not found" });
+
+  const isOwner = String(order.userId) === String(user._id);
+  let cancelledBy = null;
+
+  if (isOwner) {
+    cancelledBy = "user";
+  } else if (user.role === "seller") {
+    const shop = await ShopModel.findOne({ _id: order.shopId, ownerId: user._id });
+    if (!shop) return res.status(403).json({ message: "You are not authorized to cancel this order" });
+    cancelledBy = "seller";
+  } else if (user.role === "admin") {
+    cancelledBy = "admin";
+  } else {
+    return res.status(403).json({ message: "You are not authorized to cancel this order" });
+  }
+
+  if (order.status === "cancelled") {
+    return res.status(400).json({ message: "Order is already cancelled" });
+  }
+
+  if (!CANCELLABLE_STATUSES.includes(order.status)) {
+    const message =
+      order.status === "picked_up"
+        ? "Order is already out for delivery and cannot be cancelled. You can request a return after delivery."
+        : order.status === "delivered"
+          ? "Delivered orders cannot be cancelled. You can request a return instead."
+          : "Order cannot be cancelled in its current state";
+    return res.status(400).json({ message });
+  }
+
+  const previousRiderId = order.riderId;
+  const isPaidOnline = order.paymentMethod === "razorpay" && order.paymentStatus === "paid";
+  const refundAmount = isPaidOnline ? Number(order.customerPayable || order.totalAmount || 0) : 0;
+
+  let refundStatus = isPaidOnline && refundAmount > 0 ? "pending" : "not_applicable";
+  let refundId = null;
+  let settlementStatus = "cancelled";
+
+  const updatedOrder = await orderModel.findOneAndUpdate(
+    {
+      _id: order._id,
+      status: { $in: CANCELLABLE_STATUSES },
+    },
+    {
+      $set: {
+        status: "cancelled",
+        riderId: null,
+        riderName: null,
+        riderPhone: null,
+        settlementStatus,
+        refundAmount,
+        refundStatus,
+        cancellation: {
+          reason,
+          note: note || null,
+          cancelledBy,
+          cancelledAt: new Date(),
+        },
+      },
+      $unset: {
+        expiresAt: 1,
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!updatedOrder) {
+    return res.status(409).json({
+      message: "Order status changed before cancellation completed. Please refresh and try again.",
+    });
+  }
+
+  let finalOrder = updatedOrder;
+  if (isPaidOnline && refundAmount > 0) {
+    const refundResult = await attemptRazorpayRefund({
+      paymentId: order.paymentId,
+      amountRupees: refundAmount,
+      notes: { orderId: String(order._id), reason, cancelledBy },
+    });
+    if (refundResult.processed) {
+      refundStatus = "processed";
+      refundId = refundResult.refundId;
+      settlementStatus = "refunded";
+      const refundedOrder = await orderModel.findOneAndUpdate(
+        { _id: order._id, status: "cancelled" },
+        {
+          $set: {
+            refundStatus,
+            settlementStatus,
+            ...(refundId ? { refundId } : {}),
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (refundedOrder) finalOrder = refundedOrder;
+    }
+  }
+
+  if (previousRiderId) {
+    await RiderModel.updateOne({ _id: previousRiderId }, { isAvailable: true });
+  }
+
+  emitOrderEvent("order:cancelled", finalOrder, {
+    cancelledBy,
+    reason,
+    refundStatus,
+    refundAmount,
+    ...(previousRiderId ? { notifyRiderId: previousRiderId } : {}),
+  });
+
+  const message =
+    refundStatus === "processed"
+      ? "Order cancelled and refund initiated."
+      : refundStatus === "pending"
+        ? "Order cancelled. Your refund will be processed within 3–5 business days."
+        : "Order cancelled successfully.";
+
+  return res.status(200).json({ message, order: finalOrder });
+});
+
+const requestOrderReturn = asyncHandler(async (req, res) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
+  const { orderId } = req.params;
+  const reason = getCleanText(req.body?.reason, 120);
+  const note = getCleanText(req.body?.note, 400);
+
+  if (!reason) {
+    return res.status(400).json({ message: "Please select a reason for return" });
+  }
+
+  const order = await orderModel.findById(orderId);
+  if (!order) return res.status(404).json({ message: "Order not found" });
+
+  if (String(order.userId) !== String(user._id)) {
+    return res.status(403).json({ message: "You are not authorized to return this order" });
+  }
+
+  if (order.returnRequest?.status === "requested" || order.status === "return_requested") {
+    return res.status(400).json({ message: "A return request is already active for this order" });
+  }
+
+  if (order.returnRequest?.status === "approved" || order.status === "returned") {
+    return res.status(400).json({ message: "This order has already been returned" });
+  }
+
+  if (order.status !== "delivered") {
+    return res.status(400).json({ message: "Only delivered orders can be returned" });
+  }
+
+  if (!isWithinReturnWindow(order)) {
+    return res.status(400).json({
+      message: `The ${RETURN_WINDOW_DAYS}-day return window for this order has expired`,
+    });
+  }
+
+  const refundAmount = Number(order.customerPayable || order.totalAmount || 0);
+  const updatedOrder = await orderModel.findOneAndUpdate(
+    {
+      _id: order._id,
+      userId: String(user._id),
+      status: "delivered",
+    },
+    {
+      $set: {
+        status: "return_requested",
+        returnRequest: {
+          status: "requested",
+          reason,
+          note: note || null,
+          requestedAt: new Date(),
+          resolvedAt: null,
+          resolvedBy: null,
+          resolutionNote: null,
+          refundAmount,
+        },
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!updatedOrder) {
+    return res.status(409).json({ message: "Unable to submit return request right now. Please refresh." });
+  }
+
+  emitOrderEvent("order:return_requested", updatedOrder, { reason });
+
+  return res.status(200).json({
+    message: "Return request submitted. The store will review it shortly.",
+    order: updatedOrder,
+  });
+});
+
+const withdrawOrderReturn = asyncHandler(async (req, res) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
+  const { orderId } = req.params;
+  const order = await orderModel.findById(orderId);
+  if (!order) return res.status(404).json({ message: "Order not found" });
+
+  if (String(order.userId) !== String(user._id)) {
+    return res.status(403).json({ message: "You are not authorized to update this order" });
+  }
+
+  if (order.status !== "return_requested" || order.returnRequest?.status !== "requested") {
+    return res.status(400).json({ message: "No active return request to withdraw" });
+  }
+
+  const updatedOrder = await orderModel.findOneAndUpdate(
+    { _id: order._id, userId: String(user._id), status: "return_requested" },
+    {
+      $set: {
+        status: "delivered",
+        "returnRequest.status": "none",
+        "returnRequest.reason": null,
+        "returnRequest.note": null,
+        "returnRequest.requestedAt": null,
+        "returnRequest.refundAmount": 0,
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!updatedOrder) {
+    return res.status(409).json({ message: "Return request status has already changed." });
+  }
+
+  emitOrderEvent("order:return_updated", updatedOrder, { returnStatus: "none" });
+
+  return res.status(200).json({
+    message: "Return request withdrawn.",
+    order: updatedOrder,
+  });
+});
+
+const respondToReturnRequest = asyncHandler(async (req, res) => {
+  const user = req.user;
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
+  const { orderId } = req.params;
+  const { action } = req.body || {};
+  const resolutionNote = getCleanText(req.body?.note, 400);
+
+  if (!["approve", "reject"].includes(action)) {
+    return res.status(400).json({ message: "Action must be either approve or reject" });
+  }
+
+  const order = await orderModel.findById(orderId);
+  if (!order) return res.status(404).json({ message: "Order not found" });
+
+  const shop = await ShopModel.findOne({ _id: order.shopId, ownerId: user._id });
+  if (!shop) {
+    return res.status(403).json({ message: "You are not authorized to manage returns for this order" });
+  }
+
+  if (order.status !== "return_requested" || order.returnRequest?.status !== "requested") {
+    return res.status(400).json({ message: "This order does not have a pending return request" });
+  }
+
+  if (action === "reject") {
+    const updatedOrder = await orderModel.findOneAndUpdate(
+      { _id: order._id, status: "return_requested" },
+      {
+        $set: {
+          status: "delivered",
+          "returnRequest.status": "rejected",
+          "returnRequest.resolvedAt": new Date(),
+          "returnRequest.resolvedBy": String(user._id),
+          "returnRequest.resolutionNote": resolutionNote || null,
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updatedOrder) {
+      return res.status(409).json({ message: "Return request was already processed." });
+    }
+
+    emitOrderEvent("order:return_updated", updatedOrder, { returnStatus: "rejected" });
+    return res.status(200).json({
+      message: "Return request declined.",
+      order: updatedOrder,
+    });
+  }
+
+  const refundAmount = Number(
+    order.returnRequest?.refundAmount || order.customerPayable || order.totalAmount || 0,
+  );
+  const isPaidOnline = order.paymentMethod === "razorpay" && order.paymentStatus === "paid";
+
+  let refundStatus = "pending";
+  let refundId = null;
+
+  const updatedOrder = await orderModel.findOneAndUpdate(
+    { _id: order._id, status: "return_requested" },
+    {
+      $set: {
+        status: "returned",
+        settlementStatus: "refunded",
+        refundAmount,
+        refundStatus,
+        "returnRequest.status": "approved",
+        "returnRequest.resolvedAt": new Date(),
+        "returnRequest.resolvedBy": String(user._id),
+        "returnRequest.resolutionNote": resolutionNote || null,
+        "returnRequest.refundAmount": refundAmount,
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!updatedOrder) {
+    return res.status(409).json({ message: "Return request was already processed." });
+  }
+
+  let finalOrder = updatedOrder;
+  if (isPaidOnline && refundAmount > 0) {
+    const refundResult = await attemptRazorpayRefund({
+      paymentId: order.paymentId,
+      amountRupees: refundAmount,
+      notes: { orderId: String(order._id), reason: order.returnRequest?.reason || "return" },
+    });
+    if (refundResult.processed) {
+      refundStatus = "processed";
+      refundId = refundResult.refundId;
+      const refundedOrder = await orderModel.findOneAndUpdate(
+        { _id: order._id, status: "returned" },
+        {
+          $set: {
+            refundStatus,
+            ...(refundId ? { refundId } : {}),
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (refundedOrder) finalOrder = refundedOrder;
+    }
+  }
+
+  emitOrderEvent("order:return_updated", finalOrder, {
+    returnStatus: "approved",
+    refundStatus,
+    refundAmount,
+  });
+
+  const message =
+    refundStatus === "processed"
+      ? "Return approved and refund initiated."
+      : "Return approved. Refund is marked pending for payout.";
+
+  return res.status(200).json({ message, order: finalOrder });
+});
+
 module.exports = {
   createOrder,
   fetchOrderForPayment,
@@ -625,4 +1074,12 @@ module.exports = {
   assignRiderToOrder,
   getCurrentOrdersForRider,
   updateOrderStatusRider,
+  cancelOrder,
+  requestOrderReturn,
+  withdrawOrderReturn,
+  respondToReturnRequest,
+  CANCEL_REASONS,
+  RETURN_REASONS,
+  CANCELLABLE_STATUSES,
+  RETURN_WINDOW_DAYS,
 };

@@ -1,6 +1,6 @@
-import { Package, CheckCircle2, Clock, Truck, MapPin, AlertCircle, XCircle, UtensilsCrossed } from "lucide-react";
+import { Package, CheckCircle2, Clock, Truck, MapPin, AlertCircle, XCircle, UtensilsCrossed, RotateCcw } from "lucide-react";
 
-const OrderStatusBadge = ({ status }) => {
+const OrderStatusBadge = ({ status, compact = false }) => {
   const statusConfig = {
     processing: {
       colors: "bg-yellow-50 text-yellow-700 border border-yellow-200",
@@ -47,6 +47,16 @@ const OrderStatusBadge = ({ status }) => {
       icon: XCircle,
       label: "Cancelled"
     },
+    "return requested": {
+      colors: "bg-amber-50 text-amber-800 border border-amber-200",
+      icon: RotateCcw,
+      label: "Return Requested"
+    },
+    returned: {
+      colors: "bg-teal-50 text-teal-800 border border-teal-200",
+      icon: RotateCcw,
+      label: "Returned"
+    },
   };
 
   const config = statusConfig[status?.toLowerCase()] || {
@@ -58,8 +68,12 @@ const OrderStatusBadge = ({ status }) => {
   const IconComponent = config.icon;
 
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${config.colors}`}>
-      <IconComponent size={14} />
+    <span
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full font-semibold ${
+        compact ? "gap-1.5 px-2.5 py-1 text-[11px]" : "gap-2 px-3 py-1.5 text-xs"
+      } ${config.colors}`}
+    >
+      <IconComponent size={compact ? 13 : 14} />
       {config.label}
     </span>
   );

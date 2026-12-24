@@ -14,6 +14,7 @@ const StoreProductCard = ({
   product,
   shopId,
   cartHasDifferentShop = false,
+  compact = false,
 }) => {
   const navigate = useNavigate();
   const { addToCart, increaseQuantity, decreaseQuantity, cartItems, loading } = useCart();
@@ -70,8 +71,18 @@ const StoreProductCard = ({
   };
 
   return (
-    <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[#EAE4D8] bg-white shadow-[0_5px_16px_rgba(23,59,37,0.07)] transition-shadow hover:shadow-[0_10px_24px_rgba(23,59,37,0.12)]">
-      <div className="relative aspect-square shrink-0 overflow-hidden bg-[#FFF9ED]">
+    <article
+      className={`flex h-full min-w-0 flex-col overflow-hidden border border-[#EAE4D8] bg-white transition-shadow ${
+        compact
+          ? "rounded-xl shadow-[0_3px_10px_rgba(23,59,37,0.05)] hover:shadow-[0_6px_16px_rgba(23,59,37,0.1)]"
+          : "rounded-2xl shadow-[0_5px_16px_rgba(23,59,37,0.07)] hover:shadow-[0_10px_24px_rgba(23,59,37,0.12)]"
+      }`}
+    >
+      <div
+        className={`relative shrink-0 overflow-hidden bg-[#F7F4EC] ${
+          compact ? "aspect-[4/3]" : "aspect-square"
+        }`}
+      >
         <button
           type="button"
           onClick={openDetails}
@@ -85,7 +96,9 @@ const StoreProductCard = ({
               alt={product.name || "Store product"}
               loading="lazy"
               onError={() => setImageFailed(true)}
-              className="h-full w-full object-cover transition duration-300 hover:scale-[1.03]"
+              className={`h-full w-full transition duration-300 hover:scale-[1.03] ${
+                compact ? "object-contain p-1" : "object-cover"
+              }`}
             />
           ) : (
             <span className="grid h-full place-items-center px-3 text-center text-xs text-[#778276]">
@@ -94,7 +107,11 @@ const StoreProductCard = ({
           )}
         </button>
         {discountPercent > 0 && (
-          <span className="absolute left-2 top-2 rounded-full bg-[#F59E0B] px-2 py-1 text-[10px] font-extrabold text-[#173B25]">
+          <span
+            className={`absolute rounded-full bg-[#F59E0B] font-extrabold text-[#173B25] ${
+              compact ? "left-1.5 top-1.5 px-1.5 py-0.5 text-[9px]" : "left-2 top-2 px-2 py-1 text-[10px]"
+            }`}
+          >
             {discountPercent}% OFF
           </span>
         )}
@@ -103,28 +120,38 @@ const StoreProductCard = ({
           onClick={toggleFavorite}
           aria-label={isFavorite ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
           aria-pressed={isFavorite}
-          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/95 text-[#173B25] shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#173B25]"
+          className={`absolute grid place-items-center rounded-full bg-white/95 text-[#173B25] shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#173B25] ${
+            compact ? "right-1.5 top-1.5 h-7 w-7" : "right-2 top-2 h-8 w-8"
+          }`}
         >
-          <Heart size={16} className={isFavorite ? "fill-[#F59E0B] text-[#F59E0B]" : ""} />
+          <Heart size={compact ? 14 : 16} className={isFavorite ? "fill-[#F59E0B] text-[#F59E0B]" : ""} />
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col p-2.5 sm:p-3">
+      <div className={`flex flex-1 flex-col ${compact ? "p-2.5" : "p-2.5 sm:p-3"}`}>
         <button
           type="button"
           onClick={openDetails}
-          className="line-clamp-2 min-h-10 w-full text-left text-sm font-bold leading-5 text-[#173B25] hover:text-[#245536] focus:outline-none focus-visible:underline sm:text-[15px]"
+          className={`line-clamp-2 w-full text-left font-bold text-[#173B25] hover:text-[#245536] focus:outline-none focus-visible:underline ${
+            compact ? "min-h-8 text-[13px] leading-4" : "min-h-10 text-sm leading-5 sm:text-[15px]"
+          }`}
         >
           {product.name}
         </button>
-        {unit && <p className="mt-1 min-h-4 truncate text-[11px] text-[#778276]">{unit}</p>}
+        {unit && (
+          <p className={`truncate text-[#778276] ${compact ? "mt-0.5 text-[10px]" : "mt-1 min-h-4 text-[11px]"}`}>
+            {unit}
+          </p>
+        )}
         {variants.length > 0 && (
           <label className="mt-1.5 block">
             <span className="sr-only">Choose size and colour for {product.name}</span>
             <select
               value={selectedVariant?.sku || ""}
               onChange={(event) => setSelectedVariantId(event.target.value)}
-              className="h-8 w-full rounded-lg border border-[#EAE4D8] bg-white px-2 text-[11px] text-[#26352A] focus:border-[#173B25] focus:outline-none"
+              className={`w-full rounded-lg border border-[#EAE4D8] bg-white px-2 text-[11px] text-[#26352A] focus:border-[#173B25] focus:outline-none ${
+                compact ? "h-7" : "h-8"
+              }`}
             >
               {variants.map((variant) => (
                 <option
@@ -138,14 +165,14 @@ const StoreProductCard = ({
             </select>
           </label>
         )}
-        <div className="mt-auto flex items-end justify-between gap-1.5 pt-2">
+        <div className={`mt-auto flex items-center justify-between gap-1.5 ${compact ? "pt-1.5" : "items-end pt-2"}`}>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-1.5">
-              <p className="text-base font-black leading-5 text-[#173B25]">
+            <div className="flex flex-wrap items-baseline gap-x-1">
+              <p className={`font-black leading-5 tabular-nums text-[#173B25] ${compact ? "text-sm" : "text-base"}`}>
                 {Number.isFinite(price) ? `₹${price.toLocaleString("en-IN")}` : "Price unavailable"}
               </p>
               {discountPercent > 0 && (
-                <p className="text-[11px] text-[#778276] line-through">
+                <p className="text-[10px] text-[#778276] line-through tabular-nums">
                   ₹{oldPrice.toLocaleString("en-IN")}
                 </p>
               )}
@@ -158,6 +185,7 @@ const StoreProductCard = ({
             thumbnailSrc={image}
             thumbnailRef={imageRef}
             compact
+            mini={compact}
             disabled={loading || !available}
             addDisabled={!Number.isFinite(price)}
             onAdd={handleAdd}

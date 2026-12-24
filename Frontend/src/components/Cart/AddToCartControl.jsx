@@ -14,6 +14,7 @@ const AddToCartControl = ({
   thumbnailSrc,
   thumbnailRef,
   compact = false,
+  mini = false,
   onAdd,
   onIncrease,
   onDecrease,
@@ -23,7 +24,8 @@ const AddToCartControl = ({
   const [flight, setFlight] = useState(null);
   const requestLock = useRef(false);
   const reduceMotion = useReducedMotion();
-  const quantityWidth = compact ? 96 : 120;
+  const quantityWidth = mini ? 78 : compact ? 96 : 120;
+  const controlHeightClass = mini ? "h-8" : "h-10";
 
   useEffect(() => {
     if (!showSuccess) return undefined;
@@ -103,7 +105,7 @@ const AddToCartControl = ({
   return (
     <>
       <div
-        className={`flex h-10 shrink-0 items-center justify-end ${compact ? "w-[96px]" : "w-[124px]"}`}
+        className={`flex ${controlHeightClass} shrink-0 items-center justify-end ${mini ? "w-[78px]" : compact ? "w-[96px]" : "w-[124px]"}`}
         aria-live="polite"
         aria-atomic="true"
       >
@@ -111,11 +113,11 @@ const AddToCartControl = ({
           {showQuantity ? (
             <motion.div
               key="quantity"
-              initial={{ width: reduceMotion ? quantityWidth : 78, opacity: reduceMotion ? 1 : 0.7 }}
+              initial={{ width: reduceMotion ? quantityWidth : 64, opacity: reduceMotion ? 1 : 0.7 }}
               animate={{ width: quantityWidth, opacity: 1 }}
-              exit={{ width: reduceMotion ? quantityWidth : 78, opacity: reduceMotion ? 1 : 0 }}
+              exit={{ width: reduceMotion ? quantityWidth : 64, opacity: reduceMotion ? 1 : 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="flex h-10 items-center justify-between overflow-hidden rounded-full bg-[#173B25] px-1 text-white shadow-[0_3px_10px_rgba(23,59,37,0.2)]"
+              className={`flex ${controlHeightClass} items-center justify-between overflow-hidden rounded-full bg-[#173B25] px-1 text-white shadow-[0_3px_10px_rgba(23,59,37,0.2)]`}
             >
               <button
                 type="button"
@@ -125,11 +127,11 @@ const AddToCartControl = ({
                 }}
                 disabled={disabled}
                 aria-label={`Decrease ${productName} quantity`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white transition-colors hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+                className={`grid ${mini ? "h-6 w-6" : "h-8 w-8"} shrink-0 place-items-center rounded-full text-white transition-colors hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50`}
               >
-                <Minus size={15} />
+                <Minus size={mini ? 13 : 15} />
               </button>
-              <span className="min-w-6 text-center text-sm font-bold tabular-nums">{quantity}</span>
+              <span className={`text-center font-bold tabular-nums ${mini ? "min-w-4 text-xs" : "min-w-6 text-sm"}`}>{quantity}</span>
               <button
                 type="button"
                 onClick={(event) => {
@@ -138,9 +140,9 @@ const AddToCartControl = ({
                 }}
                 disabled={disabled}
                 aria-label={`Increase ${productName} quantity`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white transition-colors hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+                className={`grid ${mini ? "h-6 w-6" : "h-8 w-8"} shrink-0 place-items-center rounded-full text-white transition-colors hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50`}
               >
-                <Plus size={15} />
+                <Plus size={mini ? 13 : 15} />
               </button>
             </motion.div>
           ) : (
@@ -151,15 +153,15 @@ const AddToCartControl = ({
               disabled={disabled || addDisabled || pending || showSuccess}
               whileTap={disabled || addDisabled || pending || showSuccess || reduceMotion ? undefined : { scale: 0.94 }}
               animate={{
-                width: 96,
+                width: mini ? 72 : 96,
                 ...(showSuccess && !reduceMotion
                   ? { scale: [1, 0.96, 1], boxShadow: ["0 3px 10px rgba(23,59,37,0.2)", "0 0 0 5px rgba(0,155,112,0.14)", "0 3px 10px rgba(23,59,37,0.2)"] }
                   : { scale: 1 }),
               }}
-              initial={{ width: 58, opacity: reduceMotion ? 1 : 0 }}
-              exit={{ width: reduceMotion ? 96 : 58, opacity: reduceMotion ? 1 : 0 }}
+              initial={{ width: mini ? 52 : 58, opacity: reduceMotion ? 1 : 0 }}
+              exit={{ width: reduceMotion ? (mini ? 72 : 96) : 58, opacity: reduceMotion ? 1 : 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="inline-flex h-10 items-center justify-center gap-1.5 overflow-hidden rounded-full bg-[#173B25] px-4 text-xs font-bold text-white shadow-[0_3px_10px_rgba(23,59,37,0.2)] transition-colors hover:bg-[#245536] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009B70] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className={`inline-flex ${controlHeightClass} items-center justify-center overflow-hidden rounded-full bg-[#173B25] font-bold text-white shadow-[0_3px_10px_rgba(23,59,37,0.2)] transition-colors hover:bg-[#245536] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#009B70] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${mini ? "gap-1 px-2.5 text-[11px]" : "gap-1.5 px-4 text-xs"}`}
               aria-label={
                 pending
                   ? `Adding ${productName}`
@@ -178,7 +180,7 @@ const AddToCartControl = ({
                   className="inline-flex shrink-0"
                   aria-hidden="true"
                 >
-                  {showSuccess ? <Check size={15} /> : <Plus size={15} />}
+                  {showSuccess ? <Check size={mini ? 13 : 15} /> : <Plus size={mini ? 13 : 15} />}
                 </motion.span>
               </AnimatePresence>
               <span className="whitespace-nowrap">

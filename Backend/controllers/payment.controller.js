@@ -31,6 +31,13 @@ const createRazorpayOrder = async (req, res) => {
       });
     }
 
+    if (order.status === "cancelled") {
+      return res.status(400).json({
+        success: false,
+        message: "Cancelled orders cannot be paid",
+      });
+    }
+
     if (order.paymentStatus === "paid") {
       return res.status(400).json({
         success: false,
@@ -83,6 +90,9 @@ const verifyRazorpayPayment = async (req, res) => {
   }
   if (order.paymentMethod !== "razorpay") {
     return res.status(400).json({ message: "This order does not use Razorpay" });
+  }
+  if (order.status === "cancelled") {
+    return res.status(400).json({ message: "This order has been cancelled" });
   }
 
   const isValid = verifyRezorpaySignature(
