@@ -5,7 +5,7 @@ const userModel = require("../models/user.model");
 const isAuth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
-    const token = req.cookies?.access_token || (authHeader ? authHeader.split(" ")[1] || authHeader : null);
+    const token = (authHeader ? authHeader.split(" ")[1] || authHeader : null) || req.cookies?.access_token;
 
     if (!token) {
       return res.status(401).json({ message: "Please login - no token provided" });

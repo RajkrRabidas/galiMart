@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { completeProfile as completeProfileApi, getMyProfile, logoutUser } from "../api/authApi";
-import { setLoggingOut } from "../api/axios";
+import { clearAuthTokens, refreshSession, setAuthTokens, setLoggingOut } from "../api/axios";
 
 const AuthContext = createContext(null);
 
@@ -46,10 +46,17 @@ export const AuthProvider = ({ children }) => {
       setProfileState(response.userDetails || null);
       return response;
     } catch (error) {
-      setUser(null);
-      setProfileState(null);
+      if ([401, 403].includes(error.response?.status)) {
+        setUser(null);
+        setProfileState(null);
+      }
       throw error;
     }
+  }, [setUser]);
+
+  const establishSession = useCallback(async (nextUser, tokens) => {
+    await setAuthTokens(tokens);
+    setUser(nextUser);
   }, [setUser]);
 
   const completeProfile = useCallback(async (payload) => {
@@ -68,12 +75,15 @@ export const AuthProvider = ({ children }) => {
     try {
       await logoutUser();
     } finally {
-      setUserState(null);
-      localStorage.removeItem("auth_user");
-      setProfileState(null);
-      // Clear token from localStorage
-      localStorage.removeItem("token");
-      localStorage.removeItem("access_token");
+      try {
+        await clearAuthTokens();
+      } finally {
+        setUserState(null);
+        localStorage.removeItem("auth_user");
+        setProfileState(null);
+        localStorage.removeItem("token");
+        localStorage.removeItem("access_token");
+      }
     }
   }, []);
 
@@ -85,6 +95,9 @@ export const AuthProvider = ({ children }) => {
       setProfileState(null);
       localStorage.removeItem("token");
       localStorage.removeItem("access_token");
+      clearAuthTokens().catch((error) => {
+        console.error("Unable to clear stored authentication credentials", error);
+      });
     };
 
     window.addEventListener("auth:session-expired", handleSessionExpired);
@@ -94,17 +107,27 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const bootstrap = async () => {
+      localStorage.removeItem("token");
+      localStorage.removeItem("access_token");
       try {
+        const response = await refreshSession();
+        await setAuthTokens(response.tokens);
         await fetchProfile();
       } catch (error) {
-        console.error("Unable to fetch profile", error);
+        if ([401, 403].includes(error.response?.status)) {
+          setUser(null);
+          setProfileState(null);
+          await clearAuthTokens();
+        } else if (error.response || navigator.onLine) {
+          console.error("Unable to restore authentication session", error);
+        }
       } finally {
         setAuthLoading(false);
       }
     };
 
     bootstrap();
-  }, [fetchProfile]);
+  }, [fetchProfile, setUser]);
 
   const requestLocation = useCallback(() => {
     if (!navigator.geolocation) {
@@ -190,6 +213,7 @@ export const AuthProvider = ({ children }) => {
       authLoading,
       isAuthenticated: Boolean(user),
       setUser,
+      establishSession,
       fetchProfile,
       completeProfile,
       logout,
@@ -202,7 +226,7 @@ export const AuthProvider = ({ children }) => {
       requestLocation,
       locationError,
     }),
-    [user, profile, authLoading, loadingLocation, location, city, requestLocation, locationError, setUser, fetchProfile, completeProfile, logout]
+    [user, profile, authLoading, loadingLocation, location, city, requestLocation, locationError, setUser, establishSession, fetchProfile, completeProfile, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

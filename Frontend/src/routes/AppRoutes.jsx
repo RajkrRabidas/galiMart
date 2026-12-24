@@ -67,7 +67,7 @@ const AppRoutes = () => {
       
       <Route path="/help" element={<ProtectedRoute allowedRoles={["user"]}><Help /></ProtectedRoute>} />
       <Route path="/notifications" element={<ProtectedRoute allowedRoles={["user"]}><Notifications /></ProtectedRoute>} />
-      <Route path="/logout" element={<ProtectedRoute allowedRoles={["user"]}><Logout /></ProtectedRoute>} />
+      <Route path="/logout" element={<ProtectedRoute allowedRoles={["user", "seller", "service_provider", "rider", "delivery", "admin"]}><Logout /></ProtectedRoute>} />
       <Route path="/track-order/:id" element={<ProtectedRoute allowedRoles={["user"]}><TrackOrder /></ProtectedRoute>} />
       <Route path="/my-service-bookings" element={<ProtectedRoute allowedRoles={["user"]}><MyServiceBookings /></ProtectedRoute>} />
 

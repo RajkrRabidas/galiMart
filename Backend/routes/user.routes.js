@@ -15,6 +15,7 @@ const {
 const {isAuth, isAdmin} = require("../middlewares/auth.middleware");
 const { requireAdminPermission } = require("../middlewares/adminPermissions.middleware");
 const allowRoles = require("../middlewares/role.middleware");
+const { requireTrustedAuthOrigin } = require("../middlewares/authOrigin.middleware");
 const ROLES = require("../constants/roles");
 
 const router = express.Router();
@@ -38,8 +39,9 @@ router.post(
   verifyAdminSensitiveOtp,
 );
 router.post("/resend-otp", resendOtp);
-router.post("/refresh-token", refreshToken);
-router.post("/logout", logoutUser);
+router.post("/refresh", requireTrustedAuthOrigin, refreshToken);
+router.post("/refresh-token", requireTrustedAuthOrigin, refreshToken);
+router.post("/logout", requireTrustedAuthOrigin, logoutUser);
 router.get("/me", isAuth, myProfile);
 router.patch("/complete-profile", isAuth, updateProfile);
 

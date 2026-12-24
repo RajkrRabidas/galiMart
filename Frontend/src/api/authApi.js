@@ -1,4 +1,6 @@
 import api from "./axios";
+import { refreshSession } from "./axios";
+import { getStoredRefreshToken, isNativePlatform } from "./tokenStorage";
 
 export const registerUser = async (data) => {
   const response = await api.post("/auth/register", data);
@@ -26,12 +28,12 @@ export const resendOtp = async (data) => {
 };
 
 export const refreshToken = async () => {
-  const response = await api.post("/auth/refresh-token");
-  return response.data;
+  return refreshSession();
 };
 
 export const logoutUser = async () => {
-  const response = await api.post("/auth/logout");
+  const refreshToken = isNativePlatform() ? await getStoredRefreshToken() : null;
+  const response = await api.post("/auth/logout", refreshToken ? { refreshToken } : {});
   return response.data;
 };
 

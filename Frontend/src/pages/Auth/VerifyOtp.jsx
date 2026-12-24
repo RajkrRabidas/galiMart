@@ -28,7 +28,7 @@ const VerifyOtp = () => {
   ]);
   const navigate = useNavigate();
   const { getMyShop } = useShops();
-  const { setUser } = useAuth();
+  const { establishSession } = useAuth();
 
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -62,13 +62,7 @@ const VerifyOtp = () => {
         ? await verifyLoginOtp({ phone, otp: otpValue })
         : await verifyOtp({ phone, otp: otpValue });
 
-      if (response.user) {
-        setUser(response.user);
-      }
-
-      if (response.tokens?.accessToken) {
-        localStorage.setItem("token", response.tokens.accessToken);
-      }
+      await establishSession(response.user, response.tokens);
 
       const role = response.user?.role;
       if (role === "admin") {

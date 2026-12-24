@@ -17,30 +17,13 @@ const locationRouter = require("../routes/location.routes")
 const adminRouter = require("../routes/admin.routes")
 
 const cors = require("cors");
-
-const allowedOrigins = [
-  "http://localhost:5173",
-  "http://localhost:3000",
-  "https://localhost",
-  "capacitor://localhost",
-  "https://api.galimart.co.in",
-  "https://galimart.up.railway.app",
-  "https://galimart-production.up.railway.app",
-  "https://galimart.co.in",
-  "https://www.galimart.co.in",
-  "https://galimart.vercel.app",
-  "https://www.galimart.vercel.app",
-];
-
-const normalizeOrigin = (origin) => (origin || "").replace(/\/+$/, "");
+const { isAllowedOrigin } = require("../config/authOrigins");
 
 const app = express();
 app.use(
   cors({
     origin: (origin, callback) => {
-      const normalizedOrigin = normalizeOrigin(origin);
-
-      if (!origin || allowedOrigins.includes(normalizedOrigin)) {
+      if (!origin || isAllowedOrigin(origin)) {
         callback(null, true);
         return;
       }
@@ -50,7 +33,13 @@ app.use(
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Admin-Sensitive-Token"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Requested-With",
+      "X-Client-Platform",
+      "X-Admin-Sensitive-Token",
+    ],
   })
 );
 app.use(express.json());

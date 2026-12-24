@@ -7,12 +7,15 @@ const axios = require("axios");
 const { registerSchema, loginSchema, completeProfileSchema, profileSchema } = require("../config/zod");
 const { redisClient } = require("../services/redis");
 const ROLES = require("../constants/roles");
+const refreshSessionModel = require("../models/refreshSession.model");
 const {
-  generateToken,
-  VerifyRefreshToken,
-  rotateRefreshToken,
-  revokeRefreshToken,
+  createAccessToken,
+  getLegacyRefreshUserId,
+  hashRefreshToken,
+  issueAuthTokens,
+  rotateRefreshSession,
   clearAuthCookies,
+  setAuthCookies,
 } = require("../config/generateToken");
 const userDetailsModel = require("../models/userDetails.model");
 
@@ -29,6 +32,7 @@ const OTP_BLOCK_DURATION_SECONDS = 600;
 const OTP_RATE_LIMIT_SECONDS = 60;
 const OTP_RESEND_LIMIT = 5;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
+const isNativeClient = (req) => req.get("x-client-platform") === "capacitor";
 
 const generateOtp = () => crypto.randomInt(100000, 1000000).toString();
 const getActiveOtpKey = (phone, purpose) => {
@@ -409,7 +413,7 @@ const verifyOtp = async (req, res) => {
       lastLogin: Date.now(),
     });
 
-    const tokens = await generateToken(newUser.id, res);
+    const tokens = await issueAuthTokens(newUser.id, res, { native: isNativeClient(req) });
     await logAuthEvent("register_verified", { userId: newUser.id, phone: normalizedPhone });
 
     res.status(200).json({ message: "Registration successful.", user: newUser, tokens });
@@ -500,7 +504,7 @@ const verifyLoginOtp = async (req, res) => {
     user.lastLogin = Date.now();
     await user.save();
 
-    const tokens = await generateToken(user.id, res);
+    const tokens = await issueAuthTokens(user.id, res, { native: isNativeClient(req) });
     await logAuthEvent("login_verified", { userId: user.id, phone: normalizedPhone });
 
     res.status(200).json({ message: "Login successful.", user, tokens });
@@ -699,18 +703,93 @@ const refreshToken = async (req, res) => {
     const refreshTokenValue = req.cookies?.refresh_token || req.body?.refreshToken;
 
     if (!refreshTokenValue) {
-      return res.status(403).json({ message: "Please login - no token provided" });
+      return res.status(401).json({ message: "Please login - no refresh token provided" });
     }
 
-    const decoded = await VerifyRefreshToken(refreshTokenValue);
-    if (!decoded) {
-      return res.status(403).json({ message: "Invalid refresh token" });
+    const native = isNativeClient(req);
+    let session = await refreshSessionModel.findOne({
+      tokenHash: hashRefreshToken(refreshTokenValue),
+    });
+
+    if (!session) {
+      const legacyUserId = await getLegacyRefreshUserId(refreshTokenValue);
+      if (!legacyUserId) {
+        clearAuthCookies(res);
+        return res.status(401).json({ message: "Invalid refresh token" });
+      }
+
+      const legacyUser = await userModel.findById(legacyUserId).select("-password");
+      if (!legacyUser || legacyUser.isBlocked || legacyUser.isDeleted || !isValidUserRole(legacyUser.role)) {
+        clearAuthCookies(res);
+        return res.status(401).json({ message: "This account is unavailable." });
+      }
+
+      const tokens = await issueAuthTokens(legacyUser.id, res, { native });
+      await logAuthEvent("legacy_refresh_token_migrated", { userId: legacyUser.id });
+      return res.status(200).json({ message: "Access token refreshed.", tokens });
     }
 
-    const tokens = await rotateRefreshToken(decoded.id, res, refreshTokenValue);
-    await logAuthEvent("refresh_token_rotated", { userId: decoded.id });
+    const now = new Date();
+    if (session.revokedAt && session.replacedByHash) {
+      await refreshSessionModel.updateMany(
+        { userId: session.userId, revokedAt: null, expiresAt: { $gt: now } },
+        { $set: { revokedAt: now } },
+      );
+      clearAuthCookies(res);
+      await logAuthEvent("refresh_token_reuse_detected", { userId: String(session.userId) });
+      return res.status(401).json({
+        code: "REFRESH_TOKEN_REUSED",
+        message: "This session was revoked because a refresh token was reused.",
+      });
+    }
 
-    res.status(200).json({ message: "Access token refreshed", tokens });
+    if (session.revokedAt || session.expiresAt <= now) {
+      clearAuthCookies(res);
+      return res.status(401).json({ message: "Refresh token expired or revoked." });
+    }
+
+    const user = await userModel.findById(session.userId).select("-password");
+    if (!user || user.isBlocked || user.isDeleted || !isValidUserRole(user.role)) {
+      await refreshSessionModel.updateMany(
+        { userId: session.userId, revokedAt: null },
+        { $set: { revokedAt: now } },
+      );
+      clearAuthCookies(res);
+      return res.status(401).json({ message: "This account is unavailable." });
+    }
+
+    const next = await rotateRefreshSession(session);
+    if (!next) {
+      session = await refreshSessionModel.findById(session._id);
+      if (session?.replacedByHash) {
+        await refreshSessionModel.updateMany(
+          { userId: session.userId, revokedAt: null, expiresAt: { $gt: now } },
+          { $set: { revokedAt: now } },
+        );
+        clearAuthCookies(res);
+        await logAuthEvent("refresh_token_reuse_detected", { userId: String(session.userId) });
+        return res.status(401).json({
+          code: "REFRESH_TOKEN_REUSED",
+          message: "This session was revoked because a refresh token was reused.",
+        });
+      }
+
+      clearAuthCookies(res);
+      return res.status(401).json({ message: "Refresh token expired or revoked." });
+    }
+
+    const accessToken = createAccessToken(user.id, next.session._id);
+    if (!native) {
+      setAuthCookies(res, accessToken, next.token);
+    }
+
+    const tokens = {
+      accessToken,
+      ...(native ? { refreshToken: next.token } : {}),
+    };
+    await logAuthEvent("refresh_token_rotated", { userId: user.id });
+
+    res.status(200).json({ message: "Access token refreshed.", tokens });
   } catch (error) {
     console.error("Refresh token error:", error);
     return res.status(500).json({ message: "Internal server error" });
@@ -718,17 +797,55 @@ const refreshToken = async (req, res) => {
 };
 
 const logoutUser = async (req, res) => {
-  const userId = req.user?.id || req.user?._id;
   const refreshTokenValue = req.cookies?.refresh_token || req.body?.refreshToken;
   clearAuthCookies(res);
 
   try {
-    if (userId) {
-      await revokeRefreshToken(userId);
-    } else if (refreshTokenValue) {
-      const decoded = jwt.decode(refreshTokenValue);
-      if (decoded?.id) {
-        await revokeRefreshToken(decoded.id);
+    let userId;
+    if (refreshTokenValue) {
+      const session = await refreshSessionModel.findOne({
+        tokenHash: hashRefreshToken(refreshTokenValue),
+      });
+      if (session) {
+        userId = String(session.userId);
+        if (session.replacedByHash) {
+          await refreshSessionModel.updateMany(
+            { userId: session.userId, revokedAt: null },
+            { $set: { revokedAt: new Date() } },
+          );
+        } else {
+          await refreshSessionModel.updateOne(
+            { _id: session._id, revokedAt: null },
+            { $set: { revokedAt: new Date() } },
+          );
+        }
+      } else {
+        userId = await getLegacyRefreshUserId(refreshTokenValue);
+      }
+    } else {
+      const authHeader = req.headers.authorization;
+      const accessToken = req.cookies?.access_token ||
+        (authHeader ? authHeader.split(" ")[1] || authHeader : null);
+      if (accessToken) {
+        try {
+          const decoded = jwt.verify(accessToken, process.env.JWT_SECRET);
+          userId = decoded.id;
+          if (decoded.sid) {
+            await refreshSessionModel.updateOne(
+              { _id: decoded.sid, userId: decoded.id, revokedAt: null },
+              { $set: { revokedAt: new Date() } },
+            );
+          } else {
+            await refreshSessionModel.updateMany(
+              { userId: decoded.id, revokedAt: null },
+              { $set: { revokedAt: new Date() } },
+            );
+          }
+        } catch (error) {
+          if (!["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(error.name)) {
+            throw error;
+          }
+        }
       }
     }
 

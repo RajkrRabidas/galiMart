@@ -1,43 +1,14 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 import { io } from "socket.io-client";
-import api from "../api/axios";
+import { getValidAccessToken } from "../api/axios";
 import { useAuth } from "./AuthContext";
 
 const SocketContext = createContext(null);
 
 const getValidSocketToken = async () => {
-    const storedToken = localStorage.getItem("token") || localStorage.getItem("access_token");
-
-    if (!storedToken) {
-        return null;
-    }
-
     try {
-        const base64Payload = storedToken.split(".")[1];
-        if (!base64Payload) {
-            return storedToken;
-        }
-
-        const payload = JSON.parse(atob(base64Payload));
-        const expiresAt = Number(payload.exp || 0) * 1000;
-
-        if (expiresAt > Date.now() + 30_000) {
-            return storedToken;
-        }
-    } catch {
-        return storedToken;
-    }
-
-    try {
-        const response = await api.post("/auth/refresh-token");
-        const refreshedToken = response?.data?.tokens?.accessToken;
-
-        if (refreshedToken) {
-            localStorage.setItem("token", refreshedToken);
-            localStorage.removeItem("access_token");
-            return refreshedToken;
-        }
+        return await getValidAccessToken();
     } catch (error) {
         if ([401, 403].includes(error.response?.status)) {
             window.dispatchEvent(new Event("auth:session-expired"));

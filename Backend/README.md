@@ -1,5 +1,32 @@
 # Backend
 
+## Persistent authentication sessions
+
+OTP verification issues a 15-minute JWT access token and a 30-day rotating
+refresh token. Refresh credentials are stored as SHA-256 hashes in MongoDB
+(`RefreshSession` records); the refresh endpoint rotates each credential and
+revokes active sessions if a previously rotated token is reused. The existing
+`POST /api/auth/refresh-token` route remains available, and
+`POST /api/auth/refresh` is an alias.
+
+Web clients receive the refresh token only as an HttpOnly cookie. Production
+cookies are Secure and SameSite=None for the configured cross-origin
+deployments; set `AUTH_COOKIE_SAME_SITE` to override this when appropriate.
+Cookie-based refresh and logout requests must have an allowed Origin. Configure
+the production API origins in `Backend/config/authOrigins.js` when deploying
+another frontend origin.
+
+Capacitor clients identify themselves with `X-Client-Platform: capacitor`.
+Their refresh token is returned only to that client path and stored with
+Android Keystore-backed secure storage; do not replace this with browser
+localStorage. Install/sync the Capacitor plugin and rebuild the native app
+after frontend dependency changes. Access tokens remain in memory and refresh
+automatically through the shared Axios client.
+
+The legacy Redis-backed refresh token format is accepted once and migrated to a
+MongoDB session when possible. Users with an expired legacy token must complete
+OTP login again.
+
 ## Google Play review login
 
 For Play Console app access or local testing, use a dedicated account with
