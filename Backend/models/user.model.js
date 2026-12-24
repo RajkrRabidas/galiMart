@@ -38,6 +38,15 @@ const userSchema = new mongoose.Schema(
       default: ROLES.CUSTOMER,
       required: true,
     },
+    adminAccessLevel: {
+      type: String,
+      enum: ["view", "manage", "sensitive"],
+      default: "manage",
+    },
+    isPlatformOwner: {
+      type: Boolean,
+      default: false,
+    },
     isVerified: {
       type: Boolean,
       default: false,

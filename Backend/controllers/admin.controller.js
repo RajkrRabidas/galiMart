@@ -6,10 +6,21 @@ const orderModel = require("../models/order");
 const complaintModel = require("../models/complaint.model");
 const adminActivityModel = require("../models/adminActivity.model");
 const SellerPayoutRequest = require("../models/sellerPayoutRequest.model");
+const orderStatusHistoryModel = require("../models/orderStatusHistory.model");
 const { decryptPayoutDetails, toPublicPayoutDetails } = require("../utils/payoutDetails");
+const { emitRealtimeEvent } = require("../services/realtime.service");
 
-const logActivity = (req, action, entityType, entityId, reason = null, metadata = null) =>
-  adminActivityModel.create({ adminId: req.user._id, action, entityType, entityId: entityId ? String(entityId) : null, reason, metadata });
+const logActivity = (req, action, entityType, entityId, reason = null, metadata = null, auditValues = {}) =>
+  adminActivityModel.create({
+    adminId: req.user._id,
+    action,
+    entityType,
+    entityId: entityId ? String(entityId) : null,
+    reason,
+    metadata,
+    oldValue: auditValues.oldValue ?? null,
+    newValue: auditValues.newValue ?? null,
+  });
 
 const findByIdOrBadRequest = (id, label, res) => {
   if (typeof id !== "string" || !Types.ObjectId.isValid(id)) {
@@ -20,18 +31,56 @@ const findByIdOrBadRequest = (id, label, res) => {
   return true;
 };
 
+const redactShopSensitiveData = (shop) => {
+  if (!shop) return shop;
+  delete shop.aadharNumber;
+  delete shop.aadharImage;
+  delete shop.payoutDetails;
+  if (shop.medicineCompliance) {
+    delete shop.medicineCompliance.licenseDocument;
+    delete shop.medicineCompliance.licenseNumber;
+    delete shop.medicineCompliance.pharmacistRegistrationNumber;
+  }
+  return shop;
+};
+
+const redactRiderSensitiveData = (rider) => {
+  if (!rider) return rider;
+  delete rider.aadharNumber;
+  delete rider.aadharImage;
+  delete rider.drivingLicenseNumber;
+  delete rider.payoutDetails;
+  return rider;
+};
+
+const redactAuditValue = (value) => {
+  if (Array.isArray(value)) return value.map(redactAuditValue);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+    key,
+    /phone|email|aadhar|aadhaar|license|bank|upi|accountnumber|ifsc/i.test(key)
+      ? "[restricted]"
+      : redactAuditValue(child),
+  ]));
+};
+
 const getPendingShops = async (req, res) => {
-  const shops = await shopModel.find({ isVerified: false, status: { $ne: "rejected" } }).lean();
+  const shops = await shopModel.find({ isVerified: false, status: { $ne: "rejected" } }).populate("ownerId", "fullName phone").lean();
 
   res.json({
     count: shops.length,
-    shops,
+    shops: shops.map(redactShopSensitiveData),
   });
 };
 
+const getRejectedShops = async (req, res) => {
+  const shops = await shopModel.find({ status: "rejected" }).populate("ownerId", "fullName phone").lean();
+  res.json({ count: shops.length, shops: shops.map(redactShopSensitiveData) });
+};
+
 const getVerifiedShops = async (req, res) => {
-  const shops = await shopModel.find({ isVerified: true }).lean();
-  res.json({ count: shops.length, shops });
+  const shops = await shopModel.find({ isVerified: true }).populate("ownerId", "fullName phone").lean();
+  res.json({ count: shops.length, shops: shops.map(redactShopSensitiveData) });
 };
 
 const verifyShop = async (req, res) => {
@@ -54,6 +103,7 @@ const verifyShop = async (req, res) => {
   if (!shop) {
     return res.status(404).json({ message: "Shop not found" });
   }
+  const oldValue = { status: shop.status, isVerified: shop.isVerified };
 
   const result = await shopModel.updateOne(
     { _id: shopId },
@@ -64,7 +114,10 @@ const verifyShop = async (req, res) => {
     return res.status(404).json({ message: "Shop not found" });
   }
 
-  await logActivity(req, "approve", "shop", shopId, reason);
+  await logActivity(req, "approve", "shop", shopId, reason || null, null, {
+    oldValue,
+    newValue: { status: "approved", isVerified: true },
+  });
 
   res.json({ message: "Shop verified successfully" });
 };
@@ -74,15 +127,22 @@ const rejectShop = async (req, res) => {
   const reason = String(req.body?.reason || "").trim();
   if (!findByIdOrBadRequest(shopId, "shop", res)) return;
   if (!reason) return res.status(400).json({ message: "Rejection reason is required" });
+  const shop = await shopModel.findById(shopId).select("status isVerified");
+  if (!shop) return res.status(404).json({ message: "Shop not found" });
   const result = await shopModel.updateOne({ _id: shopId }, { $set: { isVerified: false, status: "rejected", verificationReason: reason, verifiedAt: null, verifiedBy: null, updatedAt: new Date() } });
   if (!result.matchedCount) return res.status(404).json({ message: "Shop not found" });
-  await logActivity(req, "reject", "shop", shopId, reason);
+  await logActivity(req, "reject", "shop", shopId, reason, null, {
+    oldValue: { status: shop.status, isVerified: shop.isVerified },
+    newValue: { status: "rejected", isVerified: false },
+  });
   res.json({ message: "Shop rejected successfully" });
 };
 
 const unverifyShop = async (req, res) => {
   const { shopId } = req.params;
   if (!findByIdOrBadRequest(shopId, "shop", res)) return;
+  const shop = await shopModel.findById(shopId).select("status isVerified");
+  if (!shop) return res.status(404).json({ message: "Shop not found" });
 
   const result = await shopModel.updateOne(
     { _id: shopId },
@@ -90,6 +150,10 @@ const unverifyShop = async (req, res) => {
   );
 
   if (result.matchedCount === 0) return res.status(404).json({ message: "Shop not found" });
+  await logActivity(req, "unverify", "shop", shopId, null, null, {
+    oldValue: { status: shop.status, isVerified: shop.isVerified },
+    newValue: { status: "pending", isVerified: false },
+  });
   res.json({ message: "Shop unverified successfully" });
 };
 
@@ -98,10 +162,27 @@ const getShopDetails = async (req, res) => {
 
   if (!findByIdOrBadRequest(shopId, "shop", res)) return;
 
-  const shop = await shopModel.findById(shopId).lean();
+  const shop = await shopModel.findById(shopId).populate("ownerId", "fullName").lean();
   if (!shop) return res.status(404).json({ message: "Shop not found" });
 
-  res.json({ shop });
+  return res.json({ shop: redactShopSensitiveData(shop) });
+};
+
+const getShopVerificationDocuments = async (req, res) => {
+  const { shopId } = req.params;
+  if (!findByIdOrBadRequest(shopId, "shop", res)) return;
+  const shop = await shopModel.findById(shopId)
+    .select("aadharNumber aadharImage medicineCompliance")
+    .lean();
+  if (!shop) return res.status(404).json({ message: "Shop not found" });
+  await logActivity(req, "view_verification_documents", "shop", shopId);
+  return res.json({
+    documents: {
+      aadharNumber: shop.aadharNumber,
+      aadharImage: shop.aadharImage,
+      medicineCompliance: shop.medicineCompliance || null,
+    },
+  });
 };
 
 const reviewMedicineCompliance = async (req, res) => {
@@ -128,12 +209,16 @@ const reviewMedicineCompliance = async (req, res) => {
   )) {
     return res.status(400).json({ message: "A complete, current licence submission is required before approval" });
   }
+  const oldStatus = compliance.status;
   compliance.status = action === "approve" ? "verified" : "rejected";
   compliance.reviewedAt = new Date();
   compliance.reviewedBy = req.user._id;
   compliance.rejectionReason = action === "reject" ? reason : null;
   await shop.save();
-  await logActivity(req, action, "medicine_compliance", shopId, reason || null);
+  await logActivity(req, action, "medicine_compliance", shopId, reason || null, null, {
+    oldValue: { status: oldStatus },
+    newValue: { status: compliance.status },
+  });
   return res.json({ message: `Pharmacy licence ${action === "approve" ? "approved" : "rejected"}` });
 };
 
@@ -142,13 +227,18 @@ const getPendingRiders = async (req, res) => {
 
   res.json({
     count: riders.length,
-    riders,
+    riders: riders.map(redactRiderSensitiveData),
   });
+};
+
+const getRejectedRiders = async (req, res) => {
+  const riders = await riderModel.find({ verificationStatus: "rejected" }).lean();
+  res.json({ count: riders.length, riders: riders.map(redactRiderSensitiveData) });
 };
 
 const getVerifiedRiders = async (req, res) => {
   const riders = await riderModel.find({ isVerified: true, verificationStatus: "approved" }).lean();
-  res.json({ count: riders.length, riders });
+  res.json({ count: riders.length, riders: riders.map(redactRiderSensitiveData) });
 };
 
 const verifyRider = async (req, res) => {
@@ -171,6 +261,7 @@ const verifyRider = async (req, res) => {
   if (!rider) {
     return res.status(404).json({ message: "Rider not found" });
   }
+  const oldValue = { verificationStatus: rider.verificationStatus, isVerified: rider.isVerified };
 
   const result = await riderModel.updateOne(
     { _id: riderId },
@@ -181,7 +272,10 @@ const verifyRider = async (req, res) => {
     return res.status(404).json({ message: "Rider not found" });
   }
 
-  await logActivity(req, "approve", "rider", riderId, reason);
+  await logActivity(req, "approve", "rider", riderId, reason || null, null, {
+    oldValue,
+    newValue: { verificationStatus: "approved", isVerified: true },
+  });
 
   res.json({ message: "Rider verified successfully" });
 };
@@ -191,9 +285,14 @@ const rejectRider = async (req, res) => {
   const reason = String(req.body?.reason || "").trim();
   if (!findByIdOrBadRequest(riderId, "rider", res)) return;
   if (!reason) return res.status(400).json({ message: "Rejection reason is required" });
+  const rider = await riderModel.findById(riderId).select("verificationStatus isVerified");
+  if (!rider) return res.status(404).json({ message: "Rider not found" });
   const result = await riderModel.updateOne({ _id: riderId }, { $set: { isVerified: false, verificationStatus: "rejected", verificationReason: reason, verifiedAt: null, verifiedBy: null, updatedAt: new Date() } });
   if (!result.matchedCount) return res.status(404).json({ message: "Rider not found" });
-  await logActivity(req, "reject", "rider", riderId, reason);
+  await logActivity(req, "reject", "rider", riderId, reason, null, {
+    oldValue: { verificationStatus: rider.verificationStatus, isVerified: rider.isVerified },
+    newValue: { verificationStatus: "rejected", isVerified: false },
+  });
   res.json({ message: "Rider rejected successfully" });
 };
 
@@ -202,12 +301,18 @@ const updateEntitySuspension = async (req, res, model, type, id) => {
   const suspended = req.body?.suspended === true;
   const reason = String(req.body?.reason || "").trim();
   if (suspended && !reason) return res.status(400).json({ message: "Suspension reason is required" });
+  const entity = await model.findById(id).select(type === "shop" ? "status" : "isSuspended");
+  if (!entity) return res.status(404).json({ message: `${type} not found` });
+  const oldStatus = type === "shop" ? entity.status : entity.isSuspended ? "suspended" : "active";
   const update = type === "shop"
     ? { status: suspended ? "suspended" : "approved" }
     : { isSuspended: suspended, suspensionReason: suspended ? reason : null };
   const result = await model.updateOne({ _id: id }, { $set: { ...update, updatedAt: new Date() } });
   if (!result.matchedCount) return res.status(404).json({ message: `${type} not found` });
-  await logActivity(req, suspended ? "suspend" : "activate", type, id, reason);
+  await logActivity(req, suspended ? "suspend" : "activate", type, id, reason || null, null, {
+    oldValue: { status: oldStatus },
+    newValue: { status: suspended ? "suspended" : "active" },
+  });
   res.json({ message: `${type} ${suspended ? "suspended" : "activated"} successfully` });
 };
 
@@ -226,9 +331,17 @@ const updateUserStatus = async (req, res) => {
   const blocked = req.body?.blocked === true;
   const reason = String(req.body?.reason || "").trim();
   if (blocked && !reason) return res.status(400).json({ message: "Block reason is required" });
+  const user = await userModel.findById(req.params.userId).select("isBlocked role isPlatformOwner");
+  if (!user) return res.status(404).json({ message: "User not found" });
+  if (user.role === "admin" || user.isPlatformOwner) {
+    return res.status(403).json({ message: "Admin accounts cannot be suspended through user management." });
+  }
   const result = await userModel.updateOne({ _id: req.params.userId }, { $set: { isBlocked: blocked, suspensionReason: blocked ? reason : null } });
   if (!result.matchedCount) return res.status(404).json({ message: "User not found" });
-  await logActivity(req, blocked ? "block" : "unblock", "user", req.params.userId, reason);
+  await logActivity(req, blocked ? "block" : "unblock", "user", req.params.userId, reason || null, null, {
+    oldValue: { status: user.isBlocked ? "suspended" : "active" },
+    newValue: { status: blocked ? "suspended" : "active" },
+  });
   res.json({ message: `User ${blocked ? "blocked" : "unblocked"} successfully` });
 };
 
@@ -351,6 +464,10 @@ const getManualPayoutRequestDetails = async (req, res) => {
 const approveSellerPayoutRequest = async (req, res) => {
   const { requestId } = req.params;
   if (!findByIdOrBadRequest(requestId, "payout request", res)) return;
+  const reason = String(req.body?.reason || "").trim();
+  if (!reason || reason.length > 500) {
+    return res.status(400).json({ message: "Enter an approval reason (up to 500 characters)." });
+  }
 
   const payoutRequest = await SellerPayoutRequest.findOneAndUpdate(
     { _id: requestId, status: "pending", active: true },
@@ -361,9 +478,12 @@ const approveSellerPayoutRequest = async (req, res) => {
     return res.status(409).json({ message: "Only pending payout requests can be approved." });
   }
 
-  await logActivity(req, "approve", "payout_request", requestId, null, {
+  await logActivity(req, "approve", "payout_request", requestId, reason, {
     shopId: String(payoutRequest.shopId),
     amount: payoutRequest.amount,
+  }, {
+    oldValue: { status: "pending" },
+    newValue: { status: "approved", amount: payoutRequest.amount },
   });
   return res.json({ message: "Payout request approved.", payoutRequest });
 };
@@ -397,6 +517,9 @@ const rejectSellerPayoutRequest = async (req, res) => {
   await logActivity(req, "reject", "payout_request", requestId, reason, {
     shopId: String(payoutRequest.shopId),
     amount: payoutRequest.amount,
+  }, {
+    oldValue: { status: "pending_or_approved", amount: payoutRequest.amount },
+    newValue: { status: "rejected", amount: payoutRequest.amount },
   });
   return res.json({ message: "Payout request rejected.", payoutRequest });
 };
@@ -406,8 +529,12 @@ const markSellerPayoutRequestPaid = async (req, res) => {
   if (!findByIdOrBadRequest(requestId, "payout request", res)) return;
 
   const transferReference = String(req.body?.transferReference || "").trim();
+  const reason = String(req.body?.reason || "").trim();
   if (!transferReference || transferReference.length > 120) {
     return res.status(400).json({ message: "Enter the bank/UPI transfer reference (up to 120 characters)." });
+  }
+  if (!reason || reason.length > 500) {
+    return res.status(400).json({ message: "Enter a reason for marking this payout as paid (up to 500 characters)." });
   }
 
   const payoutRequest = await SellerPayoutRequest.findOneAndUpdate(
@@ -427,10 +554,13 @@ const markSellerPayoutRequestPaid = async (req, res) => {
     return res.status(409).json({ message: "Only approved payout requests can be marked paid." });
   }
 
-  await logActivity(req, "mark_paid", "payout_request", requestId, null, {
+  await logActivity(req, "mark_paid", "payout_request", requestId, reason, {
     shopId: String(payoutRequest.shopId),
     amount: payoutRequest.amount,
     transferReference,
+  }, {
+    oldValue: { status: "approved", amount: payoutRequest.amount },
+    newValue: { status: "paid", amount: payoutRequest.amount },
   });
   return res.json({ message: "Payout marked as paid.", payoutRequest });
 };
@@ -488,10 +618,11 @@ const getManualPayoutDetails = async (req, res) => {
 };
 
 const getOverview = async (req, res) => {
-  const [users, shops, riders, pendingShops, pendingRiders, orders, revenue, complaints] = await Promise.all([
+  const [users, shops, riders, pendingShops, pendingRiders, orders, activeOrders, revenue, pendingPayouts, complaints] = await Promise.all([
     userModel.countDocuments(), shopModel.countDocuments(), riderModel.countDocuments(),
     shopModel.countDocuments({ isVerified: false, status: { $ne: "rejected" } }), riderModel.countDocuments({ isVerified: false, verificationStatus: { $ne: "rejected" } }),
     orderModel.countDocuments(),
+    orderModel.countDocuments({ status: { $in: ["placed", "accepted", "preparing", "ready_for_rider", "rider_assigned", "picked_up", "return_requested"] } }),
     orderModel.aggregate([
       {
         $match: { paymentStatus: "paid" },
@@ -521,6 +652,10 @@ const getOverview = async (req, res) => {
         },
       },
     ]),
+    SellerPayoutRequest.aggregate([
+      { $match: { status: { $in: ["pending", "approved"] }, active: true } },
+      { $group: { _id: null, amount: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
     complaintModel.countDocuments({ status: { $in: ["open", "in_progress"] } }),
   ]);
 
@@ -545,13 +680,136 @@ const getOverview = async (req, res) => {
     pendingShops,
     pendingRiders,
     orders,
+    activeOrders,
+    pendingPayouts: Number(pendingPayouts[0]?.amount || 0),
+    pendingPayoutRequests: Number(pendingPayouts[0]?.count || 0),
     openComplaints: complaints,
-    revenue: { amount: totalEarning, count: summary.count },
+    revenue: { amount: Number(summary.amount || 0), count: summary.count },
     totalEarning,
     todayEarning,
     actualEarning,
     profit,
   });
+};
+
+const getAdminPermissionProfile = (req, res) => {
+  const isOwner = req.user.isPlatformOwner === true;
+  const level = req.user.adminAccessLevel || "manage";
+  return res.json({
+    adminId: String(req.user._id),
+    level: isOwner ? "sensitive" : level,
+    isPlatformOwner: isOwner,
+    permissions: {
+      view: true,
+      manage: isOwner || ["manage", "sensitive"].includes(level),
+      sensitive: isOwner || level === "sensitive",
+    },
+  });
+};
+
+const ADMIN_ORDER_TRANSITIONS = Object.freeze({
+  placed: ["accepted"],
+  accepted: ["preparing"],
+  preparing: ["ready_for_rider"],
+});
+
+const updateAdminOrderStatus = async (req, res) => {
+  const { orderId } = req.params;
+  if (!findByIdOrBadRequest(orderId, "order", res)) return;
+  const { status } = req.body || {};
+  const reason = String(req.body?.reason || "").trim();
+  if (reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ message: "Provide a status-change reason between 5 and 500 characters." });
+  }
+
+  const order = await orderModel.findById(orderId).select("status userId shopId");
+  if (!order) return res.status(404).json({ message: "Order not found." });
+  if (!ADMIN_ORDER_TRANSITIONS[order.status]?.includes(status)) {
+    return res.status(409).json({ message: `Order status cannot move from ${order.status} to ${status}.` });
+  }
+
+  const updatedOrder = await orderModel.findOneAndUpdate(
+    { _id: orderId, status: order.status },
+    { $set: { status } },
+    { new: true, runValidators: true },
+  );
+  if (!updatedOrder) return res.status(409).json({ message: "Order changed before the status update. Refresh and retry." });
+
+  await orderStatusHistoryModel.create({
+    orderId,
+    oldStatus: order.status,
+    newStatus: status,
+    changedBy: req.user._id,
+    changedByRole: "admin",
+    reason,
+  });
+  await logActivity(req, "update_status", "order", orderId, reason, null, {
+    oldValue: { status: order.status },
+    newValue: { status },
+  });
+  emitRealtimeEvent({
+    event: "order:updated",
+    room: `user:${order.userId}`,
+    payload: { orderId: String(orderId), status },
+  });
+  return res.json({ message: "Order status updated.", order: updatedOrder });
+};
+
+const getAdminOrderStatusHistory = async (req, res) => {
+  const { orderId } = req.params;
+  if (!findByIdOrBadRequest(orderId, "order", res)) return;
+  const history = await orderStatusHistoryModel.find({ orderId })
+    .populate("changedBy", "fullName phone role")
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+  return res.json({ history });
+};
+
+const getAdminAccounts = async (req, res) => {
+  const admins = await userModel.find({ role: "admin" })
+    .select("fullName phone email adminAccessLevel isPlatformOwner createdAt")
+    .sort({ createdAt: 1 })
+    .lean();
+  return res.json({
+    admins: admins.map((admin) => ({
+      ...admin,
+      adminAccessLevel: admin.isPlatformOwner ? "sensitive" : admin.adminAccessLevel || "manage",
+    })),
+  });
+};
+
+const updateAdminAccessLevel = async (req, res) => {
+  const { adminId } = req.params;
+  if (!findByIdOrBadRequest(adminId, "admin", res)) return;
+  const { level } = req.body || {};
+  const reason = String(req.body?.reason || "").trim();
+  if (!["view", "manage", "sensitive"].includes(level)) {
+    return res.status(400).json({ message: "Choose a valid admin access level." });
+  }
+  if (reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ message: "Provide a reason between 5 and 500 characters." });
+  }
+  if (String(req.user._id) === adminId) {
+    return res.status(400).json({ message: "You cannot change your own admin access level." });
+  }
+
+  const admin = await userModel.findOne({ _id: adminId, role: "admin" }).select("adminAccessLevel isPlatformOwner");
+  if (!admin) return res.status(404).json({ message: "Admin account not found." });
+  if (admin.isPlatformOwner) {
+    return res.status(400).json({ message: "Platform owner access can only be changed through database provisioning." });
+  }
+
+  const oldLevel = admin.adminAccessLevel || "manage";
+  if (oldLevel === level) return res.status(400).json({ message: "The admin already has this access level." });
+  admin.adminAccessLevel = level;
+  await admin.save();
+  await logActivity(req, "change_admin_access_level", "admin", adminId, reason, null, {
+    oldValue: { level: oldLevel },
+    newValue: { level },
+  });
+
+  return res.json({ message: "Admin access level updated.", adminId, level });
 };
 
 const getComplaints = async (req, res) => {
@@ -564,20 +822,35 @@ const updateComplaint = async (req, res) => {
   if (!findByIdOrBadRequest(req.params.complaintId, "complaint", res)) return;
   const { status, adminReply } = req.body || {};
   if (!["open", "in_progress", "resolved", "rejected"].includes(status)) return res.status(400).json({ message: "Invalid complaint status" });
+  const complaint = await complaintModel.findById(req.params.complaintId).select("status adminReply");
+  if (!complaint) return res.status(404).json({ message: "Complaint not found" });
   const result = await complaintModel.updateOne({ _id: req.params.complaintId }, { $set: { status, adminReply: adminReply || null, resolvedBy: ["resolved", "rejected"].includes(status) ? req.user._id : null, resolvedAt: ["resolved", "rejected"].includes(status) ? new Date() : null } });
   if (!result.matchedCount) return res.status(404).json({ message: "Complaint not found" });
-  await logActivity(req, "update_status", "complaint", req.params.complaintId, adminReply);
+  await logActivity(req, "update_status", "complaint", req.params.complaintId, adminReply || null, null, {
+    oldValue: { status: complaint.status },
+    newValue: { status },
+  });
   res.json({ message: "Complaint updated successfully" });
 };
 
 const getActivityLogs = async (req, res) => {
   const logs = await adminActivityModel.find().populate("adminId", "phone role").sort({ createdAt: -1 }).limit(200).lean();
-  res.json({ count: logs.length, logs });
+  const canViewSensitiveAuditValues = req.user.isPlatformOwner === true || req.user.adminAccessLevel === "sensitive";
+  res.json({
+    count: logs.length,
+    logs: canViewSensitiveAuditValues ? logs : logs.map((log) => ({
+      ...log,
+      oldValue: redactAuditValue(log.oldValue),
+      newValue: redactAuditValue(log.newValue),
+    })),
+  });
 };
 
 const unverifyRider = async (req, res) => {
   const { riderId } = req.params;
   if (!findByIdOrBadRequest(riderId, "rider", res)) return;
+  const rider = await riderModel.findById(riderId).select("verificationStatus isVerified");
+  if (!rider) return res.status(404).json({ message: "Rider not found" });
 
   const result = await riderModel.updateOne(
     { _id: riderId },
@@ -585,6 +858,10 @@ const unverifyRider = async (req, res) => {
   );
 
   if (result.matchedCount === 0) return res.status(404).json({ message: "Rider not found" });
+  await logActivity(req, "unverify", "rider", riderId, null, null, {
+    oldValue: { verificationStatus: rider.verificationStatus, isVerified: rider.isVerified },
+    newValue: { verificationStatus: "pending", isVerified: false },
+  });
   res.json({ message: "Rider unverified successfully" });
 };
 
@@ -596,11 +873,33 @@ const getRiderDetails = async (req, res) => {
   const rider = await riderModel.findById(riderId).lean();
   if (!rider) return res.status(404).json({ message: "Rider not found" });
 
-  res.json({ rider });
+  return res.json({ rider: redactRiderSensitiveData(rider) });
+};
+
+const getRiderVerificationDocuments = async (req, res) => {
+  const { riderId } = req.params;
+  if (!findByIdOrBadRequest(riderId, "rider", res)) return;
+  const rider = await riderModel.findById(riderId)
+    .select("aadharNumber aadharImage drivingLicenseNumber")
+    .lean();
+  if (!rider) return res.status(404).json({ message: "Rider not found" });
+  await logActivity(req, "view_verification_documents", "rider", riderId);
+  return res.json({
+    documents: {
+      aadharNumber: rider.aadharNumber,
+      aadharImage: rider.aadharImage,
+      drivingLicenseNumber: rider.drivingLicenseNumber,
+    },
+  });
 };
 
 module.exports = {
   getOverview,
+  getAdminPermissionProfile,
+  updateAdminOrderStatus,
+  getAdminOrderStatusHistory,
+  getAdminAccounts,
+  updateAdminAccessLevel,
   getUsers,
   updateUserStatus,
   getOrders,
@@ -614,16 +913,20 @@ module.exports = {
   updateComplaint,
   getActivityLogs,
   getPendingShops,
+  getRejectedShops,
   getVerifiedShops,
   getShopDetails,
+  getShopVerificationDocuments,
   reviewMedicineCompliance,
   verifyShop,
   rejectShop,
   suspendShop,
   unverifyShop,
   getPendingRiders,
+  getRejectedRiders,
   getVerifiedRiders,
   getRiderDetails,
+  getRiderVerificationDocuments,
   verifyRider,
   rejectRider,
   suspendRider,

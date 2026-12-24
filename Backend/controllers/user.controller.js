@@ -31,6 +31,14 @@ const OTP_RESEND_LIMIT = 5;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
 const generateOtp = () => crypto.randomInt(100000, 1000000).toString();
+const getActiveOtpKey = (phone, purpose) => {
+  const prefix = purpose === "login"
+    ? "verify-login-token"
+    : purpose === "admin-sensitive"
+      ? "verify-admin-sensitive-token"
+      : "verify-register-token";
+  return `${prefix}:${phone}`;
+};
 const isLocalFallbackMode = () =>
   process.env.NODE_ENV === "development" ||
   process.env.NODE_ENV === "test" ||
@@ -212,7 +220,7 @@ const issueOtp = async ({ phone, role, purpose }) => {
     reviewConfig?.phone === normalizedPhone;
   const otp = isPlayReviewLogin ? reviewConfig.otp : generateOtp();
   const hashedOtp = await bcrypt.hash(otp, 10);
-  const activeOtpKey = purpose === "login" ? `verify-login-token:${normalizedPhone}` : `verify-register-token:${normalizedPhone}`;
+  const activeOtpKey = getActiveOtpKey(normalizedPhone, purpose);
   const attemptKey = `otp-attempt:${normalizedPhone}:${purpose}`;
   const resendKey = `otp-resend:${normalizedPhone}:${purpose}`;
   const cooldownKey = `otp-cooldown:${normalizedPhone}:${purpose}`;
@@ -257,7 +265,7 @@ const issueOtp = async ({ phone, role, purpose }) => {
 
 const verifyOtpAgainstStoredValue = async ({ phone, otp, purpose }) => {
   const normalizedPhone = userModel.normalizePhone(phone);
-  const activeOtpKey = purpose === "login" ? `verify-login-token:${normalizedPhone}` : `verify-register-token:${normalizedPhone}`;
+  const activeOtpKey = getActiveOtpKey(normalizedPhone, purpose);
   const attemptKey = `otp-attempt:${normalizedPhone}:${purpose}`;
 
   const storedData = await redisClient.get(activeOtpKey);
@@ -502,6 +510,72 @@ const verifyLoginOtp = async (req, res) => {
   }
 };
 
+const requestAdminSensitiveOtp = async (req, res) => {
+  const user = req.user;
+  if (!user || user.role !== ROLES.ADMIN || (
+    user.isPlatformOwner !== true &&
+    !["manage", "sensitive"].includes(user.adminAccessLevel || "manage")
+  )) {
+    return res.status(403).json({ code: "SENSITIVE_ADMIN_REQUIRED", message: "Manage permission is required to request an additional verification code." });
+  }
+  const phone = userModel.normalizePhone(user.phone);
+  if (!phone) return res.status(400).json({ message: "An active phone number is required for OTP verification." });
+
+  try {
+    const result = await issueOtp({ phone, role: ROLES.ADMIN, purpose: "admin-sensitive" });
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    const otpErrorResponse = getOtpDeliveryErrorResponse(error);
+    if (otpErrorResponse) {
+      console.error("Sensitive admin OTP delivery failed:", {
+        code: error.code,
+        providerStatus: error.providerStatus,
+      });
+      return res.status(otpErrorResponse.status).json(otpErrorResponse.body);
+    }
+    console.error("Sensitive admin OTP request failed:", error);
+    return res.status(500).json({ message: "Unable to send a sensitive-action OTP." });
+  }
+};
+
+const verifyAdminSensitiveOtp = async (req, res) => {
+  const user = req.user;
+  if (!user || user.role !== ROLES.ADMIN || (
+    user.isPlatformOwner !== true &&
+    !["manage", "sensitive"].includes(user.adminAccessLevel || "manage")
+  )) {
+    return res.status(403).json({ code: "SENSITIVE_ADMIN_REQUIRED", message: "Manage permission is required to verify an additional authorization code." });
+  }
+
+  const phone = userModel.normalizePhone(user.phone);
+  const otp = String(sanitize(req.body?.otp) || "").trim();
+  if (!phone || !/^\d{6}$/.test(otp)) {
+    return res.status(400).json({ message: "Enter the six-digit OTP sent to your admin phone." });
+  }
+
+  try {
+    const verification = await verifyOtpAgainstStoredValue({ phone, otp, purpose: "admin-sensitive" });
+    if (verification.status !== 200 || verification.body.role !== ROLES.ADMIN) {
+      return res.status(verification.status === 200 ? 403 : verification.status).json(
+        verification.status === 200
+          ? { code: "SENSITIVE_OTP_INVALID", message: "This OTP is not valid for an admin action." }
+          : verification.body,
+      );
+    }
+
+    const sensitiveActionToken = jwt.sign(
+      { scope: "admin_sensitive", jti: crypto.randomBytes(24).toString("hex") },
+      process.env.JWT_SECRET,
+      { subject: String(user._id), expiresIn: "5m" },
+    );
+    await logAuthEvent("admin_sensitive_otp_verified", { userId: String(user._id) });
+    return res.json({ sensitiveActionToken, expiresIn: 300 });
+  } catch (error) {
+    console.error("Sensitive admin OTP verification failed:", error);
+    return res.status(500).json({ message: "Unable to verify the sensitive-action OTP." });
+  }
+};
+
 const resendOtp = async (req, res) => {
   try {
     const sanitizedBody = sanitize(req.body);
@@ -671,6 +745,8 @@ module.exports = {
   verifyOtp,
   loginUser,
   verifyLoginOtp,
+  requestAdminSensitiveOtp,
+  verifyAdminSensitiveOtp,
   resendOtp,
   myProfile,
   updateProfile,

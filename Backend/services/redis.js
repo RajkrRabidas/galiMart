@@ -1,6 +1,15 @@
 const { createClient } = require("redis");
 
 const memoryStore = new Map();
+const memoryExpiry = new Map();
+
+const isMemoryKeyExpired = (key) => {
+  const expiresAt = memoryExpiry.get(key);
+  if (!expiresAt || Date.now() < expiresAt) return false;
+  memoryStore.delete(key);
+  memoryExpiry.delete(key);
+  return true;
+};
 
 const createFallbackRedisClient = () => ({
   isOpen: true,
@@ -9,14 +18,21 @@ const createFallbackRedisClient = () => ({
     return this;
   },
   async get(key) {
+    isMemoryKeyExpired(key);
     return memoryStore.has(key) ? memoryStore.get(key) : null;
   },
   async set(key, value, options = {}) {
+    isMemoryKeyExpired(key);
+    if (options.NX && memoryStore.has(key)) return null;
     memoryStore.set(key, String(value));
+    const ttlSeconds = Number(options.EX || 0);
+    if (ttlSeconds > 0) memoryExpiry.set(key, Date.now() + ttlSeconds * 1000);
+    else memoryExpiry.delete(key);
     return "OK";
   },
   async setEx(key, seconds, value) {
     memoryStore.set(key, String(value));
+    memoryExpiry.set(key, Date.now() + Number(seconds) * 1000);
     return "OK";
   },
   async del(keys) {
@@ -25,6 +41,7 @@ const createFallbackRedisClient = () => ({
 
     for (const key of list) {
       if (memoryStore.delete(key)) deleted += 1;
+      memoryExpiry.delete(key);
     }
 
     return deleted;
@@ -34,6 +51,8 @@ const createFallbackRedisClient = () => ({
     const keys = [];
 
     for (const key of memoryStore.keys()) {
+      isMemoryKeyExpired(key);
+      if (!memoryStore.has(key)) continue;
       if (regex.test(key)) keys.push(key);
     }
 
@@ -63,7 +82,10 @@ const createFallbackRedisClient = () => ({
     memoryStore.set(key, String(next));
     return next;
   },
-  async expire() {
+  async expire(key, seconds) {
+    isMemoryKeyExpired(key);
+    if (!memoryStore.has(key)) return false;
+    memoryExpiry.set(key, Date.now() + Number(seconds) * 1000);
     return true;
   },
 });

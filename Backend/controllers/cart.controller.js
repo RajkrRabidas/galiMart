@@ -29,6 +29,8 @@ const addToCart = asyncHandler(async (req, res) => {
     _id: itemId,
     shopId,
     isAvailable: true,
+    isVisible: { $ne: false },
+    moderationStatus: { $ne: "rejected" },
     status: { $ne: "draft" },
   });
   if (!product) return res.status(404).json({ message: "Available product not found in this shop" });
@@ -123,6 +125,8 @@ const fetchMyCart = asyncHandler(async (req, res) => {
     data.isAvailable = Boolean(
       item &&
       item.isAvailable !== false &&
+      item.isVisible !== false &&
+      item.moderationStatus !== "rejected" &&
       item.status !== "draft" &&
       (data.variantId ? (
         selectedVariant &&
@@ -159,7 +163,7 @@ const incrementCartItem = asyncHandler(async (req, res) => {
     ? product?.categoryData?.variants?.find((item) => String(item.sku) === String(variantId))
     : null;
   const maxStock = variant ? Number(variant.stock) : product?.stock;
-  if (!product || product.isAvailable === false || (variantId && (!variant || variant.available === false))) {
+  if (!product || product.isAvailable === false || product.isVisible === false || product.moderationStatus === "rejected" || (variantId && (!variant || variant.available === false))) {
     return res.status(400).json({ message: "This product variant is no longer available" });
   }
   if (Number.isFinite(maxStock) && existing.quantity >= maxStock) {

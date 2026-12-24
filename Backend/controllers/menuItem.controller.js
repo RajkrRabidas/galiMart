@@ -183,8 +183,8 @@ const getAllMenuItems = async (req, res) => {
     return res.json({ message: "Pharmacy licence is not current and verified", menuItems: [], serviceListings: [] });
   }
   const [menuItems, services] = await Promise.all([
-    shopMenuModel.find({ shopId, status: { $ne: "draft" } }),
-    serviceListingModel.find({ shopId, status: { $ne: "draft" } }),
+    shopMenuModel.find({ shopId, status: { $ne: "draft" }, isVisible: { $ne: false }, moderationStatus: { $ne: "rejected" } }),
+    serviceListingModel.find({ shopId, status: { $ne: "draft" }, isVisible: { $ne: false }, moderationStatus: { $ne: "rejected" } }),
   ]);
   res.json({
     message: "Menu items retrieved successfully",
@@ -264,7 +264,13 @@ const getNearbyBestsellers = async (req, res) => {
       },
     },
     { $unwind: "$product" },
-    { $match: { "product.isAvailable": true } },
+    {
+      $match: {
+        "product.isAvailable": true,
+        "product.isVisible": { $ne: false },
+        "product.moderationStatus": { $ne: "rejected" },
+      },
+    },
     {
       $lookup: {
         from: (shopModel.collection && shopModel.collection.name) || "shops",

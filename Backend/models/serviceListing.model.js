@@ -10,6 +10,8 @@ const serviceListingSchema = new mongoose.Schema({
   shopId: { type: mongoose.Schema.Types.ObjectId, ref: "Shop", required: true, index: true },
   shopType: { type: String, enum: ["services"], required: true },
   status: { type: String, enum: ["draft", "published"], default: "published", index: true },
+  moderationStatus: { type: String, enum: ["pending", "approved", "rejected"], default: "approved", index: true },
+  isVisible: { type: Boolean, default: true, index: true },
   isAvailable: { type: Boolean, default: true },
   categoryData: { type: mongoose.Schema.Types.Mixed, required: true },
 }, { timestamps: true });

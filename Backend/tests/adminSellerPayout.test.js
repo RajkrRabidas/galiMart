@@ -57,7 +57,7 @@ const makeRes = () => {
     const req = {
       params: { requestId: "0123456789abcdef01234567" },
       user: { _id: "admin-1" },
-      body: {},
+      body: { reason: "Seller request is eligible for payment" },
     };
 
     let res = makeRes();
@@ -71,7 +71,7 @@ const makeRes = () => {
     assert.strictEqual(updateDocument.$set.status, "approved");
 
     res = makeRes();
-    await rejectSellerPayoutRequest(req, res);
+    await rejectSellerPayoutRequest({ ...req, body: {} }, res);
     assert.strictEqual(res.statusCode, 400, "rejection requires a reason");
 
     res = makeRes();
@@ -86,7 +86,7 @@ const makeRes = () => {
     assert.strictEqual(res.statusCode, 400, "paid transition requires a transfer reference");
 
     res = makeRes();
-    await markSellerPayoutRequestPaid({ ...req, body: { transferReference: "UTR-123" } }, res);
+    await markSellerPayoutRequestPaid({ ...req, body: { transferReference: "UTR-123", reason: "Transfer confirmed by finance" } }, res);
     assert.strictEqual(res.statusCode, 200);
     assert.strictEqual(updateFilter.status, "approved");
     assert.strictEqual(updateDocument.$set.status, "paid");

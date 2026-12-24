@@ -7,6 +7,8 @@ const adminActivitySchema = new mongoose.Schema(
     entityType: { type: String, required: true, trim: true },
     entityId: { type: String, default: null },
     reason: { type: String, trim: true, default: null },
+    oldValue: { type: mongoose.Schema.Types.Mixed, default: null },
+    newValue: { type: mongoose.Schema.Types.Mixed, default: null },
     metadata: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   { timestamps: true },

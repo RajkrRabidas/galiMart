@@ -1,10 +1,13 @@
 const asyncHandler = require("../utils/asyncHandler");
 const userDetailsModel = require("../models/userDetails.model");
+const userModel = require("../models/user.model");
 const cartModel = require("../models/cart.model");
 const ShopModel = require("../models/shop.model");
 const RiderModel = require("../models/rider.model");
 const shopMenuModel = require("../models/shopMenu.model");
 const orderModel = require("../models/order");
+const orderStatusHistoryModel = require("../models/orderStatusHistory.model");
+const adminActivityModel = require("../models/adminActivity.model");
 const { publishOrderEvent } = require("../config/payment.producer");
 const { emitRealtimeEvent } = require("../services/realtime.service");
 const { calculateOrderSettlement, DELIVERY_FEE_RUPEES, PLATFORM_FEE_RUPEES, FREE_DELIVERY_THRESHOLD_RUPEES } = require("../config/settlement");
@@ -695,8 +698,20 @@ const updateOrderStatusRider = asyncHandler(async (req, res) => {
 });
 
 const cancelOrder = asyncHandler(async (req, res) => {
-  const user = req.user;
+  let user = req.user;
   if (!user) return res.status(401).json({ message: "Unauthorized" });
+  if (user.role === "admin") {
+    const currentAdmin = await userModel.findById(user._id || user.id).select("-password");
+    if (!currentAdmin || currentAdmin.role !== "admin" || currentAdmin.isBlocked || currentAdmin.isDeleted) {
+      return res.status(403).json({ message: "Admin access is no longer active." });
+    }
+    const accessLevel = currentAdmin.adminAccessLevel || "manage";
+    if (currentAdmin.isPlatformOwner !== true && !["manage", "sensitive"].includes(accessLevel)) {
+      return res.status(403).json({ message: "Manage permission is required to cancel orders." });
+    }
+    user = currentAdmin;
+    req.user = currentAdmin;
+  }
 
   const { orderId } = req.params;
   const reason = getCleanText(req.body?.reason, 120);
@@ -708,6 +723,17 @@ const cancelOrder = asyncHandler(async (req, res) => {
 
   const order = await orderModel.findById(orderId);
   if (!order) return res.status(404).json({ message: "Order not found" });
+  if (
+    user.role === "admin" &&
+    order.paymentMethod === "razorpay" &&
+    order.paymentStatus === "paid" &&
+    req.sensitiveOtpVerified !== true
+  ) {
+    return res.status(403).json({
+      code: "SENSITIVE_OTP_REQUIRED",
+      message: "A fresh sensitive-action OTP is required before cancelling a paid order.",
+    });
+  }
 
   const isOwner = String(order.userId) === String(user._id);
   let cancelledBy = null;
@@ -808,6 +834,27 @@ const cancelOrder = asyncHandler(async (req, res) => {
 
   if (previousRiderId) {
     await RiderModel.updateOne({ _id: previousRiderId }, { isAvailable: true });
+  }
+
+  await orderStatusHistoryModel.create({
+    orderId: order._id,
+    oldStatus: order.status,
+    newStatus: "cancelled",
+    changedBy: user._id,
+    changedByRole: user.role,
+    reason,
+  });
+  if (cancelledBy === "admin") {
+    await adminActivityModel.create({
+      adminId: user._id,
+      action: "cancel_order",
+      entityType: "order",
+      entityId: String(order._id),
+      reason,
+      oldValue: { status: order.status },
+      newValue: { status: "cancelled" },
+      metadata: { refundAmount, refundStatus, refundId },
+    });
   }
 
   emitOrderEvent("order:cancelled", finalOrder, {

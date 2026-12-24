@@ -10,6 +10,8 @@ const modulePaths = {
   shop: path.join(backendPath, "models/shop.model.js"),
   menu: path.join(backendPath, "models/shopMenu.model.js"),
   order: path.join(backendPath, "models/order.js"),
+  orderHistory: path.join(backendPath, "models/orderStatusHistory.model.js"),
+  adminActivity: path.join(backendPath, "models/adminActivity.model.js"),
   rider: path.join(backendPath, "models/rider.model.js"),
   producer: path.join(backendPath, "config/payment.producer.js"),
   realtime: path.join(backendPath, "services/realtime.service.js"),
@@ -101,6 +103,8 @@ const setup = (initialOrder) => {
       return { ...order };
     },
   });
+  mockModule(modulePaths.orderHistory, { create: async () => ({}) });
+  mockModule(modulePaths.adminActivity, { create: async () => ({}) });
 
   delete require.cache[orderControllerPath];
   const controller = require(orderControllerPath);

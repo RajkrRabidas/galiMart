@@ -46,6 +46,17 @@ const shopMenuSchema = new mongoose.Schema({
         default: "published",
         index: true,
     },
+    moderationStatus: {
+        type: String,
+        enum: ["pending", "approved", "rejected"],
+        default: "approved",
+        index: true,
+    },
+    isVisible: {
+        type: Boolean,
+        default: true,
+        index: true,
+    },
     stock: {
         type: Number,
         min: 0,
