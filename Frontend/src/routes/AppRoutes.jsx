@@ -1,6 +1,7 @@
 import { Routes, Route } from "react-router-dom";
 
 import { ProtectedRoute, PublicRoute } from "./ProtectedRoute";
+import SellerShopRouteGate from "./SellerShopRouteGate";
 import Register from "../pages/Auth/Register";
 import VerifyOtp from "../pages/Auth/VerifyOtp";
 import Login from "../pages/Auth/Login";
@@ -34,6 +35,7 @@ import ServiceDetails from "../pages/Customer/ServiceDetails";
 import ServiceBookings from "../pages/Service/Bookings";
 import MyServiceBookings from "../pages/Customer/MyServiceBookings";
 import SellerProfile from "../pages/Shopkeeper/Profile";
+import VerificationPending from "../pages/Shopkeeper/VerificationPending";
 import DeliveryDashboard from "../pages/Delivery/Dashboard";
 import DeliveryOrders from "../pages/Delivery/Orders";
 import DeliveryProfile from "../pages/Delivery/Profile";
@@ -69,14 +71,15 @@ const AppRoutes = () => {
       <Route path="/track-order/:id" element={<ProtectedRoute allowedRoles={["user"]}><TrackOrder /></ProtectedRoute>} />
       <Route path="/my-service-bookings" element={<ProtectedRoute allowedRoles={["user"]}><MyServiceBookings /></ProtectedRoute>} />
 
-      <Route path="/seller/dashboard" element={<ProtectedRoute allowedRoles={["seller"]}><Dashboard /></ProtectedRoute>} />
-      <Route path="/seller/products" element={<ProtectedRoute allowedRoles={["seller"]}><Products /></ProtectedRoute>} />
-      <Route path="/seller/add-product" element={<ProtectedRoute allowedRoles={["seller"]}><AddProduct /></ProtectedRoute>} />
-      <Route path="/shop/:id" element={<ProtectedRoute allowedRoles={["user", "seller"]}><ShopDetails /></ProtectedRoute>} />
-      <Route path="/seller/create-shop" element={<ProtectedRoute allowedRoles={["seller"]}><CreateShop /></ProtectedRoute>} />
-      <Route path="/seller/orders" element={<ProtectedRoute allowedRoles={["seller"]}><SellerOrders /></ProtectedRoute>} />
-      <Route path="/seller/edit-product/:id" element={<ProtectedRoute allowedRoles={["seller"]}><EditProduct /></ProtectedRoute>} />
-      <Route path="/seller/profile" element={<ProtectedRoute allowedRoles={["seller"]}><SellerProfile /></ProtectedRoute>} />
+      <Route path="/seller/dashboard" element={<ProtectedRoute allowedRoles={["seller"]}><SellerShopRouteGate><Dashboard /></SellerShopRouteGate></ProtectedRoute>} />
+      <Route path="/seller/products" element={<ProtectedRoute allowedRoles={["seller"]}><SellerShopRouteGate><Products /></SellerShopRouteGate></ProtectedRoute>} />
+      <Route path="/seller/add-product" element={<ProtectedRoute allowedRoles={["seller"]}><SellerShopRouteGate><AddProduct /></SellerShopRouteGate></ProtectedRoute>} />
+      <Route path="/shop/:id" element={<ProtectedRoute allowedRoles={["user", "seller"]}><SellerShopRouteGate allowNonSeller><ShopDetails /></SellerShopRouteGate></ProtectedRoute>} />
+      <Route path="/seller/verification" element={<ProtectedRoute allowedRoles={["seller"]}><VerificationPending /></ProtectedRoute>} />
+      <Route path="/seller/create-shop" element={<ProtectedRoute allowedRoles={["seller"]}><SellerShopRouteGate mode="create"><CreateShop /></SellerShopRouteGate></ProtectedRoute>} />
+      <Route path="/seller/orders" element={<ProtectedRoute allowedRoles={["seller"]}><SellerShopRouteGate><SellerOrders /></SellerShopRouteGate></ProtectedRoute>} />
+      <Route path="/seller/edit-product/:id" element={<ProtectedRoute allowedRoles={["seller"]}><SellerShopRouteGate><EditProduct /></SellerShopRouteGate></ProtectedRoute>} />
+      <Route path="/seller/profile" element={<ProtectedRoute allowedRoles={["seller"]}><SellerShopRouteGate><SellerProfile /></SellerShopRouteGate></ProtectedRoute>} />
 
       <Route path="/service/create-business" element={<ProtectedRoute allowedRoles={["service_provider"]}><CreateBusiness /></ProtectedRoute>} />
       <Route path="/service/add-service" element={<ProtectedRoute allowedRoles={["service_provider"]}><AddService /></ProtectedRoute>} />

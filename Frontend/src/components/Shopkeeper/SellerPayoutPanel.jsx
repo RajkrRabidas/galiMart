@@ -34,33 +34,33 @@ const SellerPayoutPanel = ({ payout, onRefresh }) => {
   const activeRequest = payout.activePayoutRequest;
 
   return (
-    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <h2 className="font-bold text-slate-900">Withdraw earnings</h2>
+    <section className="mt-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h2 className="text-sm font-bold text-slate-900">Withdraw earnings</h2>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl bg-emerald-50 p-4">
-          <p className="text-xs font-semibold uppercase text-emerald-800">Available</p>
-          <p className="mt-1 text-xl font-black text-emerald-900">₹{formatRupees(payout.balance)}</p>
+        <div className="rounded-xl bg-emerald-50 p-3">
+          <p className="text-[10px] font-semibold uppercase text-emerald-800">Available</p>
+          <p className="mt-1 text-base font-black text-emerald-900">₹{formatRupees(payout.balance)}</p>
         </div>
-        <div className="rounded-xl bg-slate-50 p-4">
-          <p className="text-xs font-semibold uppercase text-slate-500">Reserved</p>
-          <p className="mt-1 text-xl font-bold text-slate-800">₹{formatRupees(payout.reservedBalance)}</p>
+        <div className="rounded-xl bg-slate-50 p-3">
+          <p className="text-[10px] font-semibold uppercase text-slate-500">Reserved</p>
+          <p className="mt-1 text-base font-bold text-slate-800">₹{formatRupees(payout.reservedBalance)}</p>
         </div>
-        <div className="rounded-xl bg-slate-50 p-4">
-          <p className="text-xs font-semibold uppercase text-slate-500">Paid out</p>
-          <p className="mt-1 text-xl font-bold text-slate-800">₹{formatRupees(payout.paidBalance)}</p>
+        <div className="rounded-xl bg-slate-50 p-3">
+          <p className="text-[10px] font-semibold uppercase text-slate-500">Paid out</p>
+          <p className="mt-1 text-base font-bold text-slate-800">₹{formatRupees(payout.paidBalance)}</p>
         </div>
       </div>
 
       {activeRequest ? (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
           <p className="font-semibold">
             Active request: ₹{formatRupees(activeRequest.amount)} · {activeRequest.status}
           </p>
           <p className="mt-1">Requested {new Date(activeRequest.createdAt).toLocaleString()}</p>
         </div>
       ) : payout.payoutEligible && payout.payoutDetails ? (
-        <form onSubmit={submitRequest} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="flex-1 text-sm font-medium text-slate-700">
+        <form onSubmit={submitRequest} className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="flex-1 text-xs font-medium text-slate-700">
             Amount (₹)
             <input
               type="number"
@@ -70,19 +70,19 @@ const SellerPayoutPanel = ({ payout, onRefresh }) => {
               required
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5"
             />
           </label>
           <button
             type="submit"
             disabled={submitting || !amount || Number(amount) > payout.balance}
-            className="rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg bg-[#173B25] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#245536] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? "Submitting…" : "Request withdrawal"}
           </button>
         </form>
       ) : (
-        <p className="mt-4 text-sm text-slate-600">
+        <p className="mt-3 text-xs text-slate-600">
           {payout.payoutEligible
             ? "Add payout details above before requesting a withdrawal."
             : "Available earnings will appear here after a paid order is delivered."}
@@ -90,11 +90,11 @@ const SellerPayoutPanel = ({ payout, onRefresh }) => {
       )}
 
       {payout.payoutRequests?.length > 0 && (
-        <div className="mt-5">
-          <h3 className="text-sm font-bold text-slate-800">Recent payout requests</h3>
+        <div className="mt-4">
+          <h3 className="text-xs font-bold text-slate-800">Recent payout requests</h3>
           <ul className="mt-2 divide-y divide-slate-100">
             {payout.payoutRequests.map((request) => (
-              <li key={request._id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+              <li key={request._id} className="flex flex-wrap justify-between gap-2 py-2.5 text-xs">
                 <span>₹{formatRupees(request.amount)} · {request.status}</span>
                 <span className="text-slate-500">
                   {request.status === "paid" && request.transferReference
@@ -108,7 +108,7 @@ const SellerPayoutPanel = ({ payout, onRefresh }) => {
           </ul>
         </div>
       )}
-      <p className="mt-3 text-xs leading-5 text-slate-500">
+      <p className="mt-3 text-[10px] leading-4 text-slate-500">
         Transfers are made manually after admin review. One open request is allowed at a time.
       </p>
     </section>

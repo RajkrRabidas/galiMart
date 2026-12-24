@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import {
   AlertCircle,
+  Bell,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock3,
   Phone,
   RotateCcw,
+  Search,
   UserRound,
   XCircle,
 } from "lucide-react";
@@ -15,6 +18,7 @@ import BottomNavbar from "../../components/Shopkeeper/BottomNavbar";
 import OrderActionModal from "../../components/Orders/OrderActionModal";
 import { useShops } from "../../context/ShopContext";
 import { useSocket } from "../../context/SocketContext";
+import { useAuth } from "../../context/AuthContext";
 import {
   cancelOrder,
   fetchShopOrders,
@@ -26,16 +30,16 @@ import { canCancelOrder, REFUND_STATUS_LABELS } from "../../utils/orderPolicies"
 import newOrderSound from "../../assets/notification.wav";
 import { createNotificationPlayer } from "../../utils/notificationSound";
 import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 
 const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "placed", label: "New" },
-  { id: "accepted", label: "Accepted" },
-  { id: "preparing", label: "Preparing" },
-  { id: "ready_for_rider", label: "Ready" },
-  { id: "delivered", label: "Completed" },
-  { id: "returns", label: "Returns" },
-  { id: "cancelled", label: "Cancelled" },
+  { id: "all", label: "All", statuses: null },
+  { id: "placed", label: "New", statuses: ["placed"] },
+  { id: "cooking", label: "Cooking", statuses: ["accepted", "preparing"] },
+  { id: "ready", label: "Ready", statuses: ["ready_for_rider", "rider_assigned", "picked_up"] },
+  { id: "delivered", label: "Completed", statuses: ["delivered"] },
+  { id: "cancelled", label: "Cancelled", statuses: ["cancelled"] },
+  { id: "returns", label: "Returns", statuses: ["return_requested", "returned"] },
 ];
 
 const STATUS_META = {
@@ -122,8 +126,12 @@ const Orders = () => {
   const [returnActionOrderId, setReturnActionOrderId] = useState(null);
   const [returnNotes, setReturnNotes] = useState({});
   const [shop, setShop] = useState(null);
+  const [search, setSearch] = useState("");
+  const [todayOnly, setTodayOnly] = useState(true);
   const socket = useSocket();
+  const navigate = useNavigate();
   const { getMyShop } = useShops();
+  const { user } = useAuth();
   const notificationPlayerRef = useRef(null);
 
   if (notificationPlayerRef.current == null) {
@@ -229,16 +237,53 @@ const Orders = () => {
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
-    if (filter === "all") return orders;
-    if (filter === "returns") {
-      return orders.filter(
-        (order) =>
-          ["return_requested", "returned"].includes(order.status) ||
-          ["requested", "approved", "rejected"].includes(order.returnRequest?.status),
-      );
-    }
-    return orders.filter((order) => order.status === filter);
-  }, [filter, orders]);
+    const activeFilter = FILTERS.find((item) => item.id === filter);
+    const query = search.trim().toLowerCase();
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(todayStart);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    return orders.filter((order) => {
+      if (activeFilter?.statuses && !activeFilter.statuses.includes(order.status)) {
+        const isReturn = filter === "returns" &&
+          ["requested", "approved", "rejected"].includes(order.returnRequest?.status);
+        if (!isReturn) return false;
+      }
+      if (todayOnly) {
+        const createdAt = new Date(order.createdAt);
+        if (createdAt < todayStart || createdAt >= tomorrow) return false;
+      }
+      if (!query) return true;
+      const searchable = [
+        order._id,
+        order.customerName,
+        order.userName,
+        order.deliveryAddress?.mobile,
+        order.mobile,
+        ...(order.items || []).map((item) => item.name),
+      ].filter(Boolean).join(" ").toLowerCase();
+      return searchable.includes(query);
+    }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }, [filter, orders, search, todayOnly]);
+
+  const getFilterCount = (item) => {
+    return orders.filter((order) => {
+      if (todayOnly) {
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        const createdAt = new Date(order.createdAt);
+        if (createdAt < start || createdAt >= end) return false;
+      }
+      if (!item.statuses) return true;
+      if (item.id === "returns") {
+        return item.statuses.includes(order.status) ||
+          ["requested", "approved", "rejected"].includes(order.returnRequest?.status);
+      }
+      return item.statuses.includes(order.status);
+    }).length;
+  };
 
   const handleStatusUpdate = async (orderId, status) => {
     try {
@@ -305,35 +350,72 @@ const Orders = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#eefaf5] pb-28">
-      <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 sm:pt-8">
-        <div className="mb-5">
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tighter text-slate-900">Orders</h1>
-          <p className="mt-1 text-sm text-slate-500">Manage and track your customer orders</p>
-        </div>
-
-        {!loading && !error && orders.length > 0 && (
-          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Total Orders</p>
-              <p className="mt-2 text-xl font-bold text-slate-900">{summary.totalOrders}</p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Pending</p>
-              <p className="mt-2 text-xl font-bold text-amber-700">{summary.pendingOrders}</p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Accepted</p>
-              <p className="mt-2 text-xl font-bold text-blue-700">{summary.acceptedOrders}</p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">Completed</p>
-              <p className="mt-2 text-xl font-bold text-emerald-700">{summary.completedOrders}</p>
-            </div>
+    <div className="min-h-screen bg-[#f5f7f5] pb-28 text-[#26352A]">
+      <header className="border-b border-[#EAE4D8] bg-white">
+        <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-bold tracking-tight text-[#26352A] sm:text-xl">
+              Hi, {user?.fullName || user?.name || "there"}, here&apos;s today&apos;s orders!
+            </h1>
+            <p className="mt-0.5 text-xs text-[#778276]">
+              {new Date().toLocaleDateString("en-IN", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
+            </p>
           </div>
-        )}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <button type="button" onClick={() => setFilter("placed")} className="relative grid h-10 w-10 place-items-center rounded-full bg-emerald-50 text-[#173B25]" aria-label="Show new order notifications">
+              <Bell size={18} />
+              {summary.pendingOrders > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#F59E0B]" />}
+            </button>
+            <button type="button" onClick={() => navigate("/seller/profile")} className="flex min-w-0 items-center gap-2 rounded-full p-1 pr-2 text-left hover:bg-[#f5f7f5]">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#173B25] text-sm font-bold text-white">
+                {(user?.fullName || user?.name || shop?.name || "S").charAt(0).toUpperCase()}
+              </span>
+              <span className="hidden min-w-0 sm:block">
+                <span className="block max-w-36 truncate text-[10px] text-[#778276]">Merchant account</span>
+                <span className="block max-w-36 truncate text-xs font-semibold">{shop?.name || "Your shop"}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
 
-        <div className="mb-5 overflow-x-auto pb-1">
+      <main className="mx-auto max-w-[1500px] px-3 pt-5 sm:px-6 sm:pt-7">
+        <section className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold tracking-tight sm:text-xl">Order List</h2>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <label className="relative min-w-0 flex-1 sm:w-56 sm:flex-none">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#778276]" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search orders..."
+                aria-label="Search orders"
+                className="h-10 w-full rounded-full border border-[#EAE4D8] bg-white pl-9 pr-3 text-xs outline-none transition focus:border-[#173B25] focus:ring-2 focus:ring-[#173B25]/10"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setTodayOnly((current) => !current)}
+              aria-pressed={todayOnly}
+              className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-semibold transition ${
+                todayOnly
+                  ? "border-[#173B25] bg-[#173B25] text-white"
+                  : "border-[#EAE4D8] bg-white text-[#26352A] hover:border-[#173B25]/40"
+              }`}
+            >
+              <CalendarDays size={15} />
+              {todayOnly ? "Today" : "All dates"}
+            </button>
+          </div>
+        </section>
+
+        <div className="mb-4 overflow-x-auto pb-1">
           <div className="flex min-w-max gap-2">
             {FILTERS.map((item) => {
               const isActive = filter === item.id;
@@ -343,16 +425,16 @@ const Orders = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setFilter(item.id)}
-                  className={`relative overflow-hidden rounded-full border px-4 py-2 text-sm font-medium transition-all duration-200 cursor-pointer ${
+                  className={`relative inline-flex items-center gap-2 overflow-hidden rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer sm:text-sm ${
                     isActive
-                      ? "border-emerald-600 text-white shadow-sm"
-                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                      ? "border-[#173B25] text-white shadow-sm"
+                      : "border-[#EAE4D8] bg-white text-[#526052] hover:border-[#173B25]/40 hover:text-[#173B25]"
                   }`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="seller-order-pill"
-                      className="absolute inset-0 rounded-full bg-emerald-600"
+                      className="absolute inset-0 rounded-xl bg-[#173B25]"
                       transition={{ type: "spring", stiffness: 520, damping: 32 }}
                     />
                   )}
@@ -361,9 +443,12 @@ const Orders = () => {
                     initial={{ opacity: 0, y: 3 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.18 }}
-                    className="relative z-10"
+                    className="relative z-10 inline-flex items-center gap-2"
                   >
                     {item.label}
+                    <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] ${isActive ? "bg-white/20 text-white" : "bg-[#f0f3f0] text-[#778276]"}`}>
+                      {getFilterCount(item)}
+                    </span>
                   </motion.span>
                 </button>
               );
@@ -372,50 +457,50 @@ const Orders = () => {
         </div>
 
         {loading ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((item) => (
-              <div key={item} className="animate-pulse rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((item) => (
+              <div key={item} className="animate-pulse rounded-2xl border border-[#EAE4D8] bg-white p-4 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="h-5 w-28 rounded bg-slate-200" />
-                  <div className="h-6 w-20 rounded bg-slate-200" />
+                  <div className="h-4 w-28 rounded bg-slate-200" />
+                  <div className="h-4 w-10 rounded bg-slate-200" />
                 </div>
                 <div className="mt-4 h-4 w-32 rounded bg-slate-200" />
                 <div className="mt-4 h-12 rounded bg-slate-100" />
-                <div className="mt-4 h-10 w-full rounded-xl bg-slate-200" />
+                <div className="mt-4 h-7 w-24 rounded-full bg-slate-200" />
               </div>
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-[28px] border border-rose-200 bg-white p-6 text-center shadow-sm">
+          <div className="rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600">
               <AlertCircle size={22} />
             </div>
-            <h2 className="mt-4 text-2xl font-bold text-slate-900">Unable to load orders</h2>
-            <p className="mt-2 text-sm text-slate-500">Something went wrong while fetching your orders.</p>
+            <h2 className="mt-4 text-xl font-bold text-[#26352A]">Unable to load orders</h2>
+            <p className="mt-2 text-sm text-[#778276]">Something went wrong while fetching your orders.</p>
             <button
               type="button"
               onClick={handleRetry}
-              className="mt-5 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+              className="mt-5 rounded-full bg-[#173B25] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#245536]"
             >
               Try Again
             </button>
           </div>
         ) : filteredOrders.length === 0 ? (
-          <div className="rounded-[28px] border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+          <div className="rounded-2xl border border-[#EAE4D8] bg-white p-8 text-center shadow-sm">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-[#173B25]">
               <Clock3 size={26} />
             </div>
-            <h2 className="mt-4 text-2xl font-bold text-slate-900">
-              {orders.length === 0 ? "No orders yet" : "No orders found"}
+            <h2 className="mt-4 text-xl font-bold text-[#26352A]">
+              {orders.length === 0 ? "No orders yet" : "No matching orders"}
             </h2>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-sm text-[#778276]">
               {orders.length === 0
                 ? "Your customer orders will appear here."
-                : "Try another status filter."}
+                : "Adjust your search, date, or status filter."}
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {filteredOrders.map((order) => {
               const nextStatus = getNextStatus(order.status);
               const actionLabel = nextStatus ? getActionLabel(order.status) : "View Order";
@@ -434,24 +519,25 @@ const Orders = () => {
               return (
                 <div
                   key={order._id}
-                  className={`rounded-[28px] border bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-                    order.status === "placed" ? "border-emerald-100 ring-1 ring-emerald-50" : "border-slate-200"
+                  className={`rounded-2xl border bg-white p-3 shadow-[0_1px_3px_rgba(38,53,42,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-3.5 ${
+                    order.status === "placed" ? "border-emerald-200 ring-1 ring-emerald-50" : "border-[#EAE4D8]"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-base font-bold tracking-tight text-slate-900">#{order._id?.slice(-6).toUpperCase() || "ORDER"}</span>
-                      </div>
-                      <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-500">
+                      <p className="truncate text-sm font-bold text-[#26352A]">{customerName}</p>
+                      <p className="mt-0.5 text-[10px] font-medium text-[#778276]">
+                        Order #{order._id?.slice(-6).toUpperCase() || "ORDER"}
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-[#778276]">
                         <Clock3 size={12} />
                         <span>{formatDateTime(order.createdAt)}</span>
                       </div>
                     </div>
 
                     <div className="text-right">
-                      <div className="text-xl font-black tracking-tight text-emerald-700">{formatMoney(order.totalAmount)}</div>
-                      <p className={`mt-1 text-[11px] font-semibold ${order.paymentMethod === "cod" && order.paymentStatus !== "paid" ? "text-amber-700" : "text-slate-500"}`}>
+                      <div className="text-base font-black tracking-tight text-[#173B25]">{formatMoney(order.totalAmount)}</div>
+                      <p className={`mt-1 text-[10px] font-semibold ${order.paymentMethod === "cod" && order.paymentStatus !== "paid" ? "text-amber-700" : "text-[#778276]"}`}>
                         {order.paymentMethod === "cod"
                           ? order.paymentStatus === "paid" ? "COD · cash collected" : "COD · collect at delivery"
                           : "Paid online"}
@@ -459,17 +545,19 @@ const Orders = () => {
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2 text-sm text-slate-700">
-                      <UserRound size={14} className="shrink-0 text-slate-500" />
-                      <span className="truncate">{customerName}</span>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-[#EAE4D8] pt-2.5">
+                    <div className="flex min-w-0 items-center gap-2 text-[11px] text-[#778276]">
+                      <UserRound size={13} className="shrink-0" />
+                      <span className="truncate">
+                        {order.deliveryAddress?.formattedAddress || "Customer order"}
+                      </span>
                     </div>
 
                     {customerPhone && (
                       <a
                         href={`tel:${customerPhone}`}
                         onClick={(event) => event.stopPropagation()}
-                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-slate-300"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#EAE4D8] bg-[#f8faf8] px-2 py-1 text-[10px] font-semibold text-[#526052] transition hover:border-[#173B25]/30"
                       >
                         <Phone size={12} />
                         Call
@@ -477,31 +565,35 @@ const Orders = () => {
                     )}
                   </div>
 
-                  <div className="mt-4 space-y-2 border-t border-slate-200 pt-4">
+                  <div className="mt-2.5 space-y-1.5 border-t border-dashed border-[#EAE4D8] pt-2.5">
                     {visibleItems.map((item) => (
-                      <div key={`${order._id}-${item.itemId || item.name || item._id}`} className="flex items-center justify-between gap-4 text-sm text-slate-700">
-                        <span className="flex min-w-0 items-center gap-2">
-                          {item.image && <img src={item.image} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />}
+                      <div key={`${order._id}-${item.itemId || item.name || item._id}`} className="flex items-center justify-between gap-3 text-xs text-[#526052]">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {item.image && <img src={item.image} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover" />}
                           <span className="min-w-0">
-                            <span className="block truncate"><span className="font-medium text-slate-800">{item.quantity || 1} ×</span> {item.name || "Item"}</span>
-                            {item.variant && <span className="block text-xs text-slate-500">{[item.variant.size, item.variant.colour, item.variant.sku].filter(Boolean).join(" · ")}</span>}
+                            <span className="block truncate"><span className="font-semibold text-[#245536]">{item.quantity || 1}x</span> {item.name || "Item"}</span>
+                            {item.variant && <span className="block truncate text-[10px] text-[#778276]">{[item.variant.size, item.variant.colour, item.variant.sku].filter(Boolean).join(" · ")}</span>}
                           </span>
                         </span>
-                        <span className="shrink-0 font-medium text-slate-800">{formatMoney(item.total ?? item.price * (item.quantity || 1))}</span>
+                        <span className="shrink-0 font-medium text-[#26352A]">{formatMoney(item.total ?? item.price * (item.quantity || 1))}</span>
                       </div>
                     ))}
 
                     {remainingItems > 0 && (
-                      <div className="text-xs font-medium text-slate-500">+ {remainingItems} more item{remainingItems > 1 ? "s" : ""}</div>
+                      <div className="text-[10px] font-medium text-[#778276]">+ {remainingItems} more item{remainingItems > 1 ? "s" : ""}</div>
                     )}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-4">
-                    <div className="flex items-center gap-2">
-                      <span className={`inline-block h-2.5 w-2.5 rounded-full ${statusMeta.dot}`} />
-                      <span className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${statusMeta.text}`}>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EAE4D8] pt-3">
+                    <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusMeta.text} ${
+                      order.status === "placed" ? "bg-purple-50" :
+                        order.status === "preparing" || order.status === "accepted" ? "bg-amber-50" :
+                          ["ready_for_rider", "rider_assigned", "picked_up"].includes(order.status) ? "bg-sky-50" :
+                            order.status === "delivered" ? "bg-emerald-50" :
+                              order.status === "cancelled" ? "bg-rose-50" : "bg-slate-50"
+                    }`}>
+                      <span className={`inline-block h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
                         {statusMeta.label}
-                      </span>
                     </div>
 
                     <button
@@ -514,10 +606,10 @@ const Orders = () => {
                         }
                         setExpandedOrderId((current) => (current === order._id ? null : order._id));
                       }}
-                      className={`inline-flex items-center justify-center rounded-full px-4 py-2 text-sm font-semibold transition ${
+                      className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
                         nextStatus
-                          ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
-                          : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          ? "bg-[#173B25] text-white shadow-sm hover:bg-[#245536]"
+                          : "border border-[#EAE4D8] bg-white text-[#526052] hover:border-[#173B25]/40"
                       }`}
                     >
                       {nextStatus ? actionLabel : "View Order"}
@@ -706,7 +798,7 @@ const Orders = () => {
             })}
           </div>
         )}
-      </div>
+      </main>
       <BottomNavbar />
 
       <OrderActionModal

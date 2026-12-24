@@ -155,7 +155,7 @@ const Products = () => {
   // Loading state
   if (loading) {
     return (
-      <div className="min-h-screen from-emerald-50 via-white to-slate-100 pb-24">
+      <div className="min-h-screen bg-[#f4f7f4] pb-28">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <DashboardHeader
             shop={shop}
@@ -175,7 +175,7 @@ const Products = () => {
   // Empty state - no products at all
   if (products.length === 0) {
     return (
-      <div className="min-h-screen from-emerald-50 via-white to-slate-100 pb-24">
+      <div className="min-h-screen bg-[#f4f7f4] pb-28">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <DashboardHeader
             shop={shop}
@@ -188,16 +188,16 @@ const Products = () => {
           />
 
           {/* Empty State */}
-          <div className="bg-white rounded-3xl shadow-md p-12 md:p-16 text-center max-w-md mx-auto">
+          <div className="mx-auto max-w-md rounded-3xl border border-[#EAE4D8] bg-white p-8 text-center shadow-sm md:p-12">
             <div className="flex justify-center mb-6">
-              <div className="w-24 h-24 bg-emerald-100 rounded-full flex items-center justify-center">
-                <Package size={48} className="text-emerald-600" />
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#eef4ef]">
+                <Package size={40} className="text-[#173B25]" />
               </div>
             </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-3">
+            <h2 className="mb-3 text-2xl font-bold text-[#26352A]">
               No products yet
             </h2>
-            <p className="text-gray-600 mb-8 leading-relaxed">
+            <p className="mb-7 leading-relaxed text-[#778276]">
               Start adding products to your shop and show them to your
               customers. Build your inventory and grow your business.
             </p>
@@ -205,7 +205,7 @@ const Products = () => {
               onClick={() =>
                 window.location.href = "/seller/add-product"
               }
-              className="px-8 py-4 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition-all duration-200 shadow-md hover:shadow-lg inline-flex items-center gap-2 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#173B25] px-6 py-3.5 font-semibold text-white shadow-sm transition hover:bg-[#245536] hover:shadow-md cursor-pointer"
             >
               <Package size={20} />
               Add Your First Product
@@ -219,7 +219,7 @@ const Products = () => {
 
   // Main page
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
+    <div className="min-h-screen bg-[#f4f7f4] pb-28">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <DashboardHeader
           shop={shop}
@@ -234,18 +234,18 @@ const Products = () => {
         {/* Summary Stats */}
         <div className="grid grid-cols-2 gap-3 mb-5 lg:grid-cols-4">
           {[
-            { label: "Total Products", value: stats.totalProducts, note: "Total products", icon: Package, iconClass: "text-sky-600", valueClass: "text-slate-900" },
-            { label: "Available", value: stats.availableProducts, note: "Ready to sell", icon: CheckCircle, iconClass: "text-emerald-600", valueClass: "text-slate-900" },
-            { label: "Out of Stock", value: stats.outOfStockProducts, note: "Requires attention", icon: AlertCircle, iconClass: "text-rose-600", valueClass: "text-slate-900" },
-            { label: "Low Stock", value: stats.lowStockProducts, note: "Below 5 units", icon: ShoppingBag, iconClass: "text-amber-600", valueClass: "text-slate-900" },
+            { label: "Total Products", value: stats.totalProducts, note: "Total products", icon: Package, iconClass: "text-[#173B25]", valueClass: "text-[#26352A]" },
+            { label: "Available", value: stats.availableProducts, note: "Ready to sell", icon: CheckCircle, iconClass: "text-emerald-700", valueClass: "text-[#26352A]" },
+            { label: "Out of Stock", value: stats.outOfStockProducts, note: "Requires attention", icon: AlertCircle, iconClass: "text-rose-600", valueClass: "text-[#26352A]" },
+            { label: "Low Stock", value: stats.lowStockProducts, note: "Below 5 units", icon: ShoppingBag, iconClass: "text-amber-600", valueClass: "text-[#26352A]" },
           ].map((item) => (
-            <div key={item.label} className="rounded-xl border border-slate-200/70 bg-white px-4 py-4 shadow-sm">
+            <div key={item.label} className="rounded-2xl border border-[#EAE4D8] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(38,53,42,0.05)]">
               <div className="flex items-start justify-between">
-                <p className="text-xs font-medium text-slate-500">{item.label}</p>
+                <p className="text-xs font-medium text-[#778276]">{item.label}</p>
                 <item.icon size={16} className={item.iconClass} />
               </div>
               <p className={`mt-2 text-2xl font-black ${item.valueClass}`}>{item.value}</p>
-              <p className="mt-1 text-[11px] text-slate-400">{item.note}</p>
+              <p className="mt-1 text-[11px] text-[#778276]">{item.note}</p>
             </div>
           ))}
         </div>
@@ -260,16 +260,16 @@ const Products = () => {
 
         {/* Search Results Empty State */}
         {filteredProducts.length === 0 ? (
-          <div className="bg-white rounded-3xl shadow-md p-12 md:p-16 text-center max-w-md mx-auto">
+          <div className="mx-auto max-w-md rounded-3xl border border-[#EAE4D8] bg-white p-8 text-center shadow-sm md:p-12">
             <div className="flex justify-center mb-6">
-              <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center">
-                <Package size={40} className="text-gray-400" />
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#eef4ef]">
+                <Package size={36} className="text-[#778276]" />
               </div>
             </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-3">
+            <h2 className="mb-3 text-2xl font-bold text-[#26352A]">
               No products found
             </h2>
-            <p className="text-gray-600 mb-6">
+            <p className="mb-6 text-[#778276]">
               Try changing your filters or search query to find products.
             </p>
             <button
@@ -277,7 +277,7 @@ const Products = () => {
                 setSearch("");
                 setSelectedAvailability("all");
               }}
-              className="px-6 py-2 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 transition-all duration-200 inline-flex items-center gap-2 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#173B25] px-6 py-2 font-semibold text-white transition hover:bg-[#245536] cursor-pointer"
             >
               Clear Filters
             </button>
@@ -285,7 +285,7 @@ const Products = () => {
         ) : (
           <>
             {/* Mobile cards */}
-            <div className="grid grid-cols-1 gap-4 md:hidden">
+            <div className="grid grid-cols-2 items-stretch gap-2.5 md:hidden sm:gap-4">
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product._id}
@@ -298,8 +298,8 @@ const Products = () => {
             </div>
 
             {/* Desktop inventory table */}
-            <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:block">
-              <div className="grid grid-cols-[minmax(220px,1.7fr)_minmax(100px,0.8fr)_minmax(110px,0.8fr)_70px_90px_90px_86px] items-center gap-3 border-b border-slate-200 px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="hidden overflow-hidden rounded-2xl border border-[#EAE4D8] bg-white shadow-[0_1px_3px_rgba(38,53,42,0.07)] md:block">
+              <div className="grid grid-cols-[minmax(220px,1.7fr)_minmax(100px,0.8fr)_minmax(110px,0.8fr)_70px_90px_90px_86px] items-center gap-3 border-b border-[#EAE4D8] bg-[#fbfcfa] px-4 py-3 text-[11px] font-semibold uppercase tracking-wide text-[#778276]">
                 <span>Product</span>
                 <span>ID</span>
                 <span>Last updated</span>
@@ -325,21 +325,21 @@ const Products = () => {
                 return (
                   <div
                     key={product._id}
-                    className="grid grid-cols-[minmax(220px,1.7fr)_minmax(100px,0.8fr)_minmax(110px,0.8fr)_70px_90px_90px_86px] items-center gap-3 border-b border-slate-100 px-4 py-3 text-sm last:border-b-0 hover:bg-slate-50/70"
+                    className="grid grid-cols-[minmax(220px,1.7fr)_minmax(100px,0.8fr)_minmax(110px,0.8fr)_70px_90px_90px_86px] items-center gap-3 border-b border-[#f0f1ed] px-4 py-3 text-sm last:border-b-0 hover:bg-[#fbfcfa]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <img
                         src={product.image}
                         alt={product.name}
-                        className="h-12 w-12 rounded-lg object-cover ring-1 ring-slate-200"
+                        className="h-12 w-12 rounded-lg object-cover ring-1 ring-[#EAE4D8]"
                       />
                       <div className="min-w-0">
-                        <p className="truncate font-bold text-slate-800">{product.name}</p>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">{product.category || "Uncategorized"}</p>
+                        <p className="truncate font-bold text-[#26352A]">{product.name}</p>
+                        <p className="mt-0.5 truncate text-xs text-[#778276]">{product.category || "Uncategorized"}</p>
                       </div>
                     </div>
-                    <span className="text-xs text-slate-500">#{String(product._id).slice(-6).toUpperCase()}</span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-[#778276]">#{String(product._id).slice(-6).toUpperCase()}</span>
+                    <span className="text-xs text-[#778276]">
                       {product.updatedAt
                         ? new Date(product.updatedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
                         : "-"}
@@ -356,7 +356,7 @@ const Products = () => {
                           toast.error(error?.response?.data?.message || "Failed to update product status");
                         }
                       }}
-                      className={`relative h-5 w-9 rounded-full transition ${product.isAvailable ? "bg-emerald-500" : "bg-slate-300"}`}
+                      className={`relative h-5 w-9 rounded-full transition ${product.isAvailable ? "bg-[#173B25]" : "bg-slate-300"}`}
                       aria-label={product.isAvailable ? "Mark unavailable" : "Mark available"}
                     >
                       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${product.isAvailable ? "left-[18px]" : "left-0.5"}`} />
@@ -365,11 +365,11 @@ const Products = () => {
                       {statusLabel}
                     </span>
                     <div className="flex justify-end gap-1">
-                      {product.status === "draft" && <button type="button" onClick={() => handlePublish(product._id)} className="rounded-lg px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Publish</button>}
+                      {product.status === "draft" && <button type="button" onClick={() => handlePublish(product._id)} className="rounded-lg px-2 text-xs font-semibold text-[#173B25] hover:bg-[#eef4ef]">Publish</button>}
                       <button
                         type="button"
                         onClick={() => navigate(`/seller/edit-product/${product._id}`)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                        className="grid h-8 w-8 place-items-center rounded-lg text-[#778276] hover:bg-[#eef4ef] hover:text-[#173B25]"
                         aria-label={`Edit ${product.name}`}
                       >
                         <Pencil size={15} />
@@ -377,7 +377,7 @@ const Products = () => {
                       <button
                         type="button"
                         onClick={() => handleDeleteClick(product._id, product.name)}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                        className="grid h-8 w-8 place-items-center rounded-lg text-[#778276] hover:bg-rose-50 hover:text-rose-600"
                         aria-label={`Delete ${product.name}`}
                       >
                         <Trash2 size={15} />
@@ -389,7 +389,7 @@ const Products = () => {
             </div>
 
             {/* Results count */}
-            <p className="text-center text-gray-600 text-sm mt-8">
+            <p className="mt-8 text-center text-sm text-[#778276]">
               Showing {filteredProducts.length} of {products.length} products
             </p>
           </>

@@ -14,7 +14,7 @@ const DEFAULT_LOCATION = {
 
 const CreateShop = () => {
   const navigate = useNavigate();
-  const { createShop, getMyShop } = useShops();
+  const { createShop } = useShops();
   const mapRef = useRef(null);
 
   const [shop, setShop] = useState({
@@ -90,7 +90,7 @@ const CreateShop = () => {
 
       setShop((prev) => ({
         ...prev,
-        formattedAddress: data.location.formattedAddress || formatFallbackAddress(validLat, validLng),
+        formattedAddress: data.location.formattedAddress,
       }));
 
       if (useCurrentLocation) {
@@ -221,8 +221,7 @@ const CreateShop = () => {
       setLocationMessage("");
 
       toast.success("Shop Created Successfully");
-      getMyShop();
-      navigate("/seller/dashboard");
+      navigate("/seller/verification");
     } catch (error) {
       console.log(error);
       toast.error(error?.response?.data?.message || "Failed to create shop");

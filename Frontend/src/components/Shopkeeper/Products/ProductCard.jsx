@@ -30,10 +30,10 @@ const ProductCard = ({ product, onDelete, onToggleStatus, onPublish }) => {
       layoutId={`seller-product-card-${product._id}`}
       whileHover={{ y: -4 }}
       transition={{ type: "spring", stiffness: 360, damping: 24 }}
-      className="bg-white rounded-2xl shadow-md hover:shadow-xl transition-shadow duration-200 overflow-hidden group h-full flex flex-col"
+      className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#EAE4D8] bg-white shadow-sm transition-shadow duration-200 hover:shadow-lg"
     >
       {/* Image Container */}
-      <div className="relative overflow-hidden bg-gray-100 h-48">
+      <div className="relative h-32 overflow-hidden bg-[#f0f3f0] sm:h-40">
         <img
           src={product.image}
           alt={product.name}
@@ -68,22 +68,22 @@ const ProductCard = ({ product, onDelete, onToggleStatus, onPublish }) => {
       </div>
 
       {/* Content */}
-      <div className="p-5 flex-1 flex flex-col">
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
         {/* Name */}
-        <h3 className="font-bold text-lg text-gray-900 line-clamp-2 mb-1">
+        <h3 className="mb-1 line-clamp-2 text-sm font-bold text-[#26352A] sm:text-base">
           {product.name}
         </h3>
 
         {/* Category */}
-        <p className="text-sm text-gray-500 mb-3">
+        <p className="mb-2 line-clamp-1 text-xs text-[#778276] sm:mb-3 sm:text-sm">
           {product.category || "Uncategorized"}
         </p>
 
         {/* Price Section */}
-        <div className="mb-3 flex justify-between items-center gap-2">
-          <p className="text-2xl font-bold text-emerald-600">₹{product.price}</p>
+        <div className="mb-2 flex items-center justify-between gap-1.5 sm:mb-3 sm:gap-2">
+          <p className="text-lg font-bold text-[#173B25] sm:text-2xl">₹{product.price}</p>
           {product.originalPrice && (
-            <p className="text-sm text-gray-400 line-through">
+            <p className="text-[10px] text-gray-400 line-through sm:text-sm">
               ₹{product.originalPrice}
             </p>
           )}
@@ -92,7 +92,7 @@ const ProductCard = ({ product, onDelete, onToggleStatus, onPublish }) => {
 
           {product.status !== "draft" && <button
             onClick={handleToggleAvailability}
-            className="px-3 py-2.5 bg-emerald-50 text-emerald-700 font-semibold rounded-lg hover:bg-emerald-100 transition-colors duration-200 flex items-center justify-center gap-2 text-sm cursor-pointer"
+            className="flex items-center justify-center gap-1.5 rounded-lg bg-[#eef4ef] px-2.5 py-2 text-xs font-semibold text-[#173B25] transition-colors duration-200 hover:bg-[#e1ebe2] cursor-pointer sm:gap-2 sm:px-3 sm:py-2.5 sm:text-sm"
             aria-label={isAvailable ? "Mark product unavailable" : "Mark product available"}
           >
             {isAvailable ? <Eye size={16} /> : <EyeOff size={16} />}
@@ -105,7 +105,7 @@ const ProductCard = ({ product, onDelete, onToggleStatus, onPublish }) => {
 
         {/* Stock Info */}
         {hasStock && product.stock !== undefined && (
-          <p className="text-sm text-gray-600 mb-4">
+          <p className="mb-2 text-[11px] text-gray-600 sm:mb-4 sm:text-sm">
             {isOutOfStock ? (
               <span className="text-red-600 font-medium">Out of stock</span>
             ) : isLowStock ? (
@@ -119,24 +119,24 @@ const ProductCard = ({ product, onDelete, onToggleStatus, onPublish }) => {
         )}
 
         {/* Divider */}
-        <div className="border-t border-gray-100 my-3" />
+        <div className="my-2 border-t border-[#EAE4D8] sm:my-3" />
 
         {/* Action Buttons */}
-        <div className="flex gap-2 mt-auto">
+        <div className="mt-auto flex gap-1.5 sm:gap-2">
           <button
             onClick={() =>
               navigate(`/seller/edit-product/${product._id}`)
             }
-            className="flex-1 px-4 py-2.5 bg-blue-50 text-blue-600 font-semibold rounded-lg hover:bg-blue-100 transition-colors duration-200 flex items-center justify-center gap-2 text-sm"
+            className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#eef4ef] px-2 py-2 text-xs font-semibold text-[#173B25] transition-colors duration-200 hover:bg-[#e1ebe2] sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm"
             aria-label="Edit product"
           >
             <Pencil size={16} />
             <span className="hidden sm:inline">Edit</span>
           </button>
-          {product.status === "draft" && <button onClick={() => onPublish?.(product._id)} className="flex-1 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100" aria-label="Publish listing">Publish</button>}
+          {product.status === "draft" && <button onClick={() => onPublish?.(product._id)} className="flex-1 rounded-lg bg-[#eef4ef] px-2 py-2 text-[11px] font-semibold text-[#173B25] hover:bg-[#e1ebe2] sm:px-3 sm:py-2.5 sm:text-sm" aria-label="Publish listing">Publish</button>}
           <button
             onClick={() => onDelete(product._id, product.name)}
-            className="flex-1 px-4 py-2.5 bg-red-50 text-red-600 font-semibold rounded-lg hover:bg-red-100 transition-colors duration-200 flex items-center justify-center gap-2 text-sm"
+            className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-red-50 px-2 py-2 text-xs font-semibold text-red-600 transition-colors duration-200 hover:bg-red-100 sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm"
             aria-label="Delete product"
           >
             <Trash2 size={16} />

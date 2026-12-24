@@ -21,20 +21,11 @@ const DashboardHeader = ({
 }) => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [greeting, setGreeting] = useState("");
   const [compactHeader, setCompactHeader] = useState(false);
-  const [search, setSearch] = useState(searchValue || "");
-
-  useEffect(() => {
-    if (searchValue !== undefined) setSearch(searchValue);
-  }, [searchValue]);
-
-  useEffect(() => {
-    const hour = new Date().getHours();
-    if (hour < 12) setGreeting("Good morning");
-    else if (hour < 18) setGreeting("Good afternoon");
-    else setGreeting("Good evening");
-  }, []);
+  const [localSearch, setLocalSearch] = useState(searchValue || "");
+  const search = searchValue !== undefined ? searchValue : localSearch;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   useEffect(() => {
     const handleScroll = () => setCompactHeader(window.scrollY > 80);
@@ -88,7 +79,7 @@ const DashboardHeader = ({
                 className="h-8 w-8 rounded-lg object-cover"
               />
             ) : (
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#eef4ef] text-[#173B25]">
                 <Store size={17} />
               </span>
             )}
@@ -116,11 +107,11 @@ const DashboardHeader = ({
                 <input
                   value={search}
                   onChange={(event) => {
-                    setSearch(event.target.value);
+                    setLocalSearch(event.target.value);
                     onSearchChange?.(event.target.value);
                   }}
                   placeholder={searchPlaceholder}
-                  className="h-9 w-44 rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-700 outline-none transition focus:w-52 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100 lg:w-52"
+                  className="h-9 w-44 rounded-lg border border-[#EAE4D8] bg-[#f8faf8] pl-9 pr-3 text-xs text-[#26352A] outline-none transition focus:w-52 focus:border-[#173B25] focus:bg-white focus:ring-4 focus:ring-[#173B25]/10 lg:w-52"
                 />
               </label>
             </form>
@@ -133,7 +124,7 @@ const DashboardHeader = ({
             >
               <Bell size={18} />
               {pendingOrderCount > 0 && (
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-emerald-500" />
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-[#F59E0B]" />
               )}
             </button>
 
@@ -153,7 +144,7 @@ const DashboardHeader = ({
                   {isOpen ? "Store Open" : "Store Closed"}
                 </span>
               </span>
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-900 text-sm font-bold text-white ring-2 ring-white shadow-sm">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-[#173B25] text-sm font-bold text-white ring-2 ring-white shadow-sm">
                 {shopName?.[0]?.toUpperCase() || ownerInitial}
               </span>
             </button>

@@ -26,7 +26,7 @@ const BottomNavbar = () => {
     },
     {
       name: "Orders",
-      icon: Package,
+      icon: Package, 
       path: "/orders",
     },
     {
